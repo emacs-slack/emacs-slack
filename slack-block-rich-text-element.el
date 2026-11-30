@@ -102,6 +102,8 @@
                     (slack-create-rich-text-message-mention-element payload))
                    ((string= "attachment_mention" type)
                     (slack-create-rich-text-attachment-mention-element payload))
+                   ((string= "workflow_mention" type)
+                    (slack-create-rich-text-workflow-mention-element payload))
                    ((string= "canvas" type)
                     (slack-create-rich-text-canvas-element payload))
                    ((string= "citation" type)
@@ -361,6 +363,39 @@
                  :product_name (plist-get payload :product_name)
                  :ts (plist-get payload :ts)
                  :channel_id (plist-get payload :channel_id)
+                 :style (slack-create-rich-text-element-style
+                         (plist-get payload :style))))
+
+;; (:type "workflow_mention" :workflow_id "Wf99999" :function_trigger_id "Ft99999"
+;;  :text "Run billing verification" :channel_id "C99999" :ts "1657626419.612969")
+(defclass slack-rich-text-workflow-mention-element (slack-rich-text-element)
+  ((workflow-id :initarg :workflow_id :type (or null string) :initform nil)
+   (function-trigger-id :initarg :function_trigger_id :type (or null string) :initform nil)
+   (text :initarg :text :type (or null string) :initform nil)
+   (channel-id :initarg :channel_id :type (or null string) :initform nil)
+   (ts :initarg :ts :type (or null string) :initform nil)))
+
+(cl-defmethod slack-block-to-string ((this slack-rich-text-workflow-mention-element) &optional _option)
+  (let ((text (or (oref this text)
+                  (oref this workflow-id)
+                  "Workflow")))
+    (propertize text 'face 'slack-message-mention-face)))
+
+(cl-defmethod slack-block-to-mrkdwn ((this slack-rich-text-workflow-mention-element) &optional _option)
+  (let ((text (oref this text))
+        (workflow-id (oref this workflow-id)))
+    (if (and text workflow-id)
+        (format "<workflow^%s|%s>" workflow-id text)
+      (or text workflow-id "Workflow"))))
+
+(defun slack-create-rich-text-workflow-mention-element (payload)
+  (make-instance 'slack-rich-text-workflow-mention-element
+                 :type (plist-get payload :type)
+                 :workflow_id (plist-get payload :workflow_id)
+                 :function_trigger_id (plist-get payload :function_trigger_id)
+                 :text (plist-get payload :text)
+                 :channel_id (plist-get payload :channel_id)
+                 :ts (plist-get payload :ts)
                  :style (slack-create-rich-text-element-style
                          (plist-get payload :style))))
 

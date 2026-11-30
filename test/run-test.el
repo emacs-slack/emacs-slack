@@ -762,6 +762,26 @@ text property and a keymap so it can be clicked to open a profile."
   (let ((payload (list :type "broadcast" :range "here")))
     (should (string= "@here" (slack-block-to-string (slack-create-rich-text-element payload))))))
 
+(ert-deftest slack-test-rich-text-workflow-mention-element ()
+  (let ((payload (list :type "workflow_mention"
+                       :workflow_id "Wf99999"
+                       :function_trigger_id "Ft99999"
+                       :text "Run billing verification"
+                       :channel_id "C99999"
+                       :ts "1657626419.612969")))
+    (let ((element (slack-create-rich-text-element payload)))
+      (should (eq 'slack-rich-text-workflow-mention-element
+                  (eieio-object-class-name element)))
+      (should (string= "Run billing verification"
+                       (slack-block-to-string element)))
+      (should (string= "<workflow^Wf99999|Run billing verification>"
+                       (slack-block-to-mrkdwn element))))
+    ;; falls back to the workflow id when there is no label
+    (let ((element (slack-create-rich-text-element
+                    (list :type "workflow_mention" :workflow_id "Wf99999"))))
+      (should (string= "Wf99999" (slack-block-to-string element)))
+      (should (string= "Wf99999" (slack-block-to-mrkdwn element))))))
+
 (defun slack-test-parse-blocks (str)
   (let* ((json-object-type 'plist)
          (json-array-type 'list))
