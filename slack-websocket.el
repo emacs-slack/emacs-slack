@@ -69,7 +69,7 @@
       (slack-ws--close ws team)
       (slack-ws-reconnect ws team))))
 
-(cl-defmethod slack-ws-open ((ws slack-team-ws) team &key (on-open nil) (ws-url nil))
+(cl-defmethod slack-ws-open ((ws slack-team-ws) team &key (on-open nil))
   "Attempt to open Slack websocket for interactive experience.
 The websocket makes sure your status is communicated, your
 message buffer reacts to new messages and emacs-slack is aware of
@@ -287,8 +287,7 @@ Provide AFTER-SUCCESS to run a side effect."
   (let* ((team (slack-team-find team-id))
          (ws (oref team ws)))
     (slack-log "Reconnect with reconnect-url" team)
-    (slack-ws-open ws team
-                   :ws-url (oref ws reconnect-url))))
+    (slack-ws-open ws team)))
 
 (defvar slack--lock-user-list-update nil
   "Lock expensive user list request to run less often.
@@ -892,8 +891,7 @@ statement to get a message id the ws can respond to."
 (cl-defmethod slack-team-open-ws ((this slack-team) &key on-open ws-url)
   (with-slots (ws) this
     (slack-ws-open ws this
-                   :on-open on-open
-                   :ws-url ws-url)))
+                   :on-open on-open)))
 
 (cl-defmethod slack-team-disconnect ((team slack-team))
   (slack-ws--close (oref team ws) team))
