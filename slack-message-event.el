@@ -31,6 +31,8 @@
 (require 'slack-message-buffer)
 (require 'slack-conversations)
 (require 'slack-counts)
+(require 'slack-defcustoms)
+(require 'slack-thread)
 
 (defvar slack-alert-icon)
 
@@ -112,6 +114,23 @@
         (oset message latest-reply (plist-get payload :latest_reply))
         (oset message reply-users (plist-get payload :reply_users))
         (slack-room-push-message room message team))))
+
+(cl-defmethod slack-event-save-message ((_this slack-message-event) message team)
+  (slack-message-event--follow-own-thread message team)
+  (cl-call-next-method))
+
+(defun slack-message-event--follow-own-thread (message team)
+  "Follow MESSAGE's thread when TEAM's user started it.
+A message sent from another client never goes through
+`slack-thread-send-message', so this is the only place that can notice."
+  (when (and slack-auto-follow-thread-p
+             (not (slack-thread-message-p message))
+             (slack-message-minep message team))
+    (slack-if-let* ((room (slack-room-find message team))
+                    (thread-ts (slack-ts message)))
+        (unless (slack-room-subscribed-thread-p room thread-ts)
+          (slack-room-subscribe-thread room thread-ts)
+          (slack-subscriptions-thread-add room thread-ts team)))))
 
 (cl-defmethod slack-event-update-buffer ((_this slack-message-event) message team)
   (slack-message-update-buffer message team))

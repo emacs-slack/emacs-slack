@@ -96,5 +96,10 @@ cover the whole buffer without telling the reader anything."
   :type 'boolean
   :group 'slack)
 
+(defcustom slack-auto-follow-thread-p t
+  "Follow automatically threads you start or have sent a message to."
+  :type 'boolean
+  :group 'slack)
+
 (provide 'slack-defcustoms)
 ;;; slack-defcustoms.el ends here

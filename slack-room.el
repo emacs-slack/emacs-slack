@@ -26,6 +26,7 @@
 
 (require 'eieio)
 (require 'lui)
+(require 'dash)
 (require 'slack-util)
 (require 'slack-request)
 (require 'slack-user)
@@ -54,6 +55,11 @@
    (message-ranges :initform '() :type list)
    (history-start-reached :initform nil)
    (last-read :initarg :last_read :type string :initform "0")
+   ;; Threads followed in this room, as a list of thread root timestamps.
+   ;; This is where Slack's subscriptions live, not on a message: a followed
+   ;; thread can be older than anything we have loaded, and the root message
+   ;; would then have nowhere to carry the flag.
+   (subscribed-thread-tss :initform '() :type list)
    (topic :initarg :topic :initform nil)))
 
 (cl-defgeneric slack-room-name (room team))
@@ -112,6 +118,35 @@
 (defun slack-room-find-message (room ts)
   (with-slots (messages) room
     (gethash ts messages)))
+
+(defun slack-room-subscribed-thread-p (room thread-ts)
+  "Whether ROOM follows the thread rooted at THREAD-TS.
+Kept on the room so an answer is available even when the root is not loaded."
+  (and room thread-ts
+       (-contains-p (oref room subscribed-thread-tss) thread-ts)))
+
+(defun slack-room-subscribe-thread (room thread-ts)
+  "Record that ROOM follows the thread rooted at THREAD-TS."
+  (unless (slack-room-subscribed-thread-p room thread-ts)
+    (oset room subscribed-thread-tss
+          (-sort #'string< (cons thread-ts (oref room subscribed-thread-tss))))))
+
+(defun slack-room-unsubscribe-thread (room thread-ts)
+  "Record that ROOM no longer follows the thread rooted at THREAD-TS."
+  (oset room subscribed-thread-tss
+        (-remove (lambda (ts) (string= ts thread-ts))
+                 (oref room subscribed-thread-tss))))
+
+(defun slack-room-forget-subscribed-threads (room)
+  "Forget every followed thread of ROOM.
+Only for a complete answer from the server: a thread we drop here is not
+reported again, so whatever we do not know to add back is lost.  The flags
+carried by loaded roots are cleared too, or they would outlive the list."
+  (oset room subscribed-thread-tss '())
+  (maphash (lambda (_ts message)
+             (when (oref message subscribed)
+               (oset message subscribed nil)))
+           (oref room messages)))
 
 (cl-defmethod slack-room-display-name ((room slack-room) team)
   (let ((room-name (slack-room-name room team)))

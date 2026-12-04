@@ -248,8 +248,11 @@
 
 (cl-defmethod slack-message-subscribed-thread-message-p ((this slack-message) room)
   (and (slack-thread-message-p this)
-       (slack-if-let* ((parent (slack-room-find-message room (slack-thread-ts this))))
-           (oref parent subscribed))))
+       (let ((thread-ts (slack-thread-ts this)))
+         (or (slack-room-subscribed-thread-p room thread-ts)
+             ;; older rooms may still only carry the flag on the root
+             (slack-if-let* ((parent (slack-room-find-message room thread-ts)))
+                 (oref parent subscribed))))))
 
 (cl-defmethod slack-message-profile-image ((_this slack-message) _team)
   nil)

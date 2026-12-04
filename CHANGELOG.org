@@ -100,6 +100,13 @@ All notable changes to this project will be documented in this file.
   ~slack-thread-suggest-sync~ defaults to nil, and checked a threshold
   boundary of 20 while ~slack-thread-suggest-sync-threshold~ is 10.  They
   now enable the feature explicitly and check the actual boundary.
+- Replies in a followed thread were only reported when the thread root
+  happened to be loaded.  Subscription state lived on the root message,
+  so a =thread_subscribed= event that arrived before its root (or while
+  the root was outside the loaded history, which is the normal case on
+  startup, since a room holds no messages until a buffer or a thread is
+  opened) was dropped, and the replies that followed stayed silent.  It
+  now lives on the room, which does not need the message.
 - ~slack-buffer-function~ and ~slack-completing-read-function~ now carry
   their intended defaults (~switch-to-buffer~, ~completing-read~).  They
   were bare ~defvar~ declarations, which byte-compile to nothing: loading
@@ -150,6 +157,19 @@ All notable changes to this project will be documented in this file.
   unfurl no longer pushes the rest of the thread off the screen.
   ~slack-message-fold-previews-by-default~ (default nil) folds the
   previews of newly rendered messages automatically.
+- Followed threads are tracked on the room, and refreshed when the
+  websocket opens.  ~slack-ws-on-open~ asks
+  =subscriptions.thread.getView= for the threads the team follows and
+  records them in the room's ~subscribed-thread-tss~ slot, so a thread
+  followed in another client, or before Emacs started, notifies again
+  after a restart; the answer replaces the local state only when it is
+  complete (~has_more~ nil), because a page that is treated as the
+  whole truth would silently unfollow everything past the first one.
+- ~slack-auto-follow-thread-p~ (default t, in ~slack-defcustoms.el~)
+  follows the threads you take part in.  Replying in a thread
+  subscribes to it, as Slack's own clients do, and so does a thread
+  root you post from anywhere, which the websocket reports like any
+  other message.
 
 ** Changed
 

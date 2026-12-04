@@ -32,6 +32,7 @@
 (require 'slack-message-edit-buffer)
 (require 'slack-message-share-buffer)
 (require 'slack-star)
+(require 'slack-defcustoms)
 
 (define-derived-mode slack-thread-message-buffer-mode
   slack-buffer-mode
@@ -283,7 +284,13 @@ messages arriving in an already long thread do not repeat it."
                           (cons "thread_ts" thread-ts))))
       (slack-message-send-internal message room team
                                    :payload payload
-                                   :files files))))
+                                   :files files)
+      ;; replying follows the thread, like Slack's own clients do; the
+      ;; subscription is recorded locally so the next reply notifies even
+      ;; though `thread_subscribed' may arrive after it
+      (when slack-auto-follow-thread-p
+        (slack-room-subscribe-thread room thread-ts)
+        (slack-subscriptions-thread-add room thread-ts team)))))
 
 (cl-defmethod slack-buffer-thread-ts ((this slack-thread-message-buffer))
   (oref this thread-ts))

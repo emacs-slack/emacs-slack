@@ -1485,7 +1485,8 @@ just the sender."
    "slack-emoji-test.el"
    "slack-room-buffer-test.el"
    "slack-slash-commands-test.el"
-   "slack-thread-message-buffer-test.el"))
+   "slack-thread-message-buffer-test.el"
+   "slack-thread-subscription-test.el"))
 
 (dolist (test-file slack-tests-to-run)
   (load (expand-file-name
