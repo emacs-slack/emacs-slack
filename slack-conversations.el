@@ -358,40 +358,28 @@ With INCLUDE-ARCHIVED, archived channels are listed too, whatever
       (request))))
 
 
-(defun slack-conversations-list--safe-for-rate-limiting (team success-callback)
+(defun slack-conversations-list--safe-for-rate-limiting (team success-callback &optional after-all)
   "Retrieve the list of conversations for TEAM.
-Run SUCCESS-CALLBACK on success.
+Run SUCCESS-CALLBACK with the conversations of each type as they
+arrive, then AFTER-ALL, when given, once every type is in.
 
 This is an optimized call for rate limiting:
 it does a call for each type and `slack-conversation-list' doesn't do more than 20 api calls."
-  (slack-conversations-list
-   team
-   (lambda (channels groups ims)
-     (funcall success-callback channels groups ims)
-     (slack-log (format "slack-conversations-list: completed private channels channels:%s groups:%s ims:%s" (length channels) (length groups) (length ims)) team :level 'info)
-     (slack-conversations-list
-      team
-      (lambda (channels groups ims)
-        (slack-log (format "slack-conversations-list: completed im channels:%s groups:%s ims:%s" (length channels) (length groups) (length ims)) team :level 'info)
-        (funcall success-callback channels groups ims)
-        (slack-conversations-list
-         team
-         (lambda (channels groups ims)
-           (funcall success-callback channels groups ims)
-           (slack-log (format "slack-conversations-list: completed mpim channels:%s groups:%s ims:%s" (length channels) (length groups) (length ims)) team :level 'info)
+  (cl-labels
+      ((fetch (types)
+         (if (null types)
+             (when (functionp after-all)
+               (funcall after-all))
            (slack-conversations-list
             team
             (lambda (channels groups ims)
               (funcall success-callback channels groups ims)
-              (slack-log (format "slack-conversations-list: completed public channels:%s groups:%s ims:%s" (length channels) (length groups) (length ims)) team :level 'info)
-              )
-            (list "public_channel"))
-           )
-         (list "im"))
-        )
-      (list "mpim"))
-     )
-   (list "private_channel")))
+              (slack-log (format "slack-conversations-list: completed %s channels:%s groups:%s ims:%s"
+                                 (car types) (length channels) (length groups) (length ims))
+                         team :level 'info)
+              (fetch (cdr types)))
+            (list (car types))))))
+    (fetch '("private_channel" "mpim" "im" "public_channel"))))
 
 (defun slack-conversations-info (channel-id team &optional after-success)
   (slack-request
