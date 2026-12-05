@@ -157,6 +157,15 @@ Without this, \"notify for every thread message\" would pass the tests above."
 (defvar slack-test-open-handler nil
   "The `:on-open' callback recorded by a stubbed `websocket-open'.")
 
+(defun slack-test-user-list-timers ()
+  "The pending timers that would fetch the whole user list."
+  (--filter (eq (timer--function it) #'slack--update-user-list-with-lock)
+            timer-list))
+
+(defun slack-test-cancel-user-list-timers ()
+  "Cancel the timers `slack-test-user-list-timers' returns."
+  (-each (slack-test-user-list-timers) #'cancel-timer))
+
 (defmacro slack-test-with-stubbed-socket (team &rest body)
   "Run BODY with Slack's network and socket transport stubbed for TEAM.
 `slack-request' answers rtm.connect, so `slack-authorize' runs to
@@ -165,7 +174,8 @@ lists the socket opening asks for complete; it answers nothing else.
 `websocket-open' records the callback registered with `:on-open' in
 `slack-test-open-handler' instead of connecting.  Running that callback
 is what a real socket does when the connection comes up.  The team
-lookup table and the connect timeout timer are cleaned up afterwards."
+lookup table, the connect timeout timer and the user list refresh a
+reconnection schedules are cleaned up afterwards."
   (declare (indent 1) (debug t))
   `(let ((slack-test-open-handler nil))
      (unwind-protect
@@ -192,6 +202,7 @@ lookup table and the connect timeout timer are cleaned up afterwards."
                       nil)))
            ,@body)
        (slack-ws-cancel-connect-timeout-timer (oref ,team ws))
+       (slack-test-cancel-user-list-timers)
        (remhash slack-test-team-id slack-tokens-by-id))))
 
 (defun slack-test-thread-view (team room thread-ts)
@@ -346,6 +357,33 @@ rooms were skipped."
           (funcall slack-test-open-handler nil)))
       (should (equal '(("private_channel" "mpim" "im" "public_channel"))
                      listed-when-asked)))))
+
+(ert-deftest slack-test-first-connect-skips-user-list ()
+  "A first connection does not fetch the whole user list.
+On a large workspace the list is dozens of pages, which compete with the
+room lists for the rate limit; users are fetched as they are met."
+  (slack-test-setup
+    (oset team id slack-test-team-id)
+    (oset team token "xoxb-token-for-tests")
+    (oset team ws (make-instance 'slack-team-ws))
+    (slack-test-with-stubbed-socket team
+      (cl-letf (((symbol-function 'slack-subscriptions-thread-get-view) #'ignore))
+        (slack-authorize team)
+        (funcall slack-test-open-handler nil)
+        (should-not (slack-test-user-list-timers))))))
+
+(ert-deftest slack-test-reconnect-refreshes-user-list ()
+  "A reconnection still refreshes the whole user list, as it always did."
+  (slack-test-setup
+    (oset team id slack-test-team-id)
+    (oset team token "xoxb-token-for-tests")
+    (oset team ws (make-instance 'slack-team-ws))
+    (slack-test-with-stubbed-socket team
+      (cl-letf (((symbol-function 'slack-team-find) (lambda (_id) team))
+                ((symbol-function 'slack-subscriptions-thread-get-view) #'ignore))
+        (slack-ws--reconnect slack-test-team-id)
+        (funcall slack-test-open-handler nil)
+        (should (slack-test-user-list-timers))))))
 
 (ert-deftest slack-test-thread-view-outside-loaded-rooms ()
   "A followed thread in a room the team does not hold keeps its channel.
