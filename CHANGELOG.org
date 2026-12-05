@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 
 ** Fixed
 
+- Opening the websocket asks for the followed threads once, after every room list is in.  ~slack-conversations-list-update~ lists the rooms one conversation type at a time and ran its callbacks after each type, so a connection asked =subscriptions.thread.getView= four times; the first three answers skipped the threads in rooms not listed yet, and logged an error for each of their replies.  The counts and the users of direct messages were also fetched four times.  A thread in a room the team does not hold, such as an archived channel, now keeps its channel instead of logging an error.  The connection tests stubbed away the room lists, so the subscription refresh never ran in them; they now answer with an empty workspace.
+- A first connection no longer downloads the whole user list, which on a large workspace is dozens of =users.list= pages competing with the room lists for the rate limit.  Only a reconnection refreshes it again, as before the two ways of opening the websocket were merged into ~slack-ws-on-open~.
 - Inviting several users to a channel could not be finished under the
   default ~completing-read~.  ~slack-conversations-invite~ selected
   users in a loop and only stopped on a nil selection, which the

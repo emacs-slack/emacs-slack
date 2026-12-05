@@ -157,20 +157,33 @@ Without this, \"notify for every thread message\" would pass the tests above."
 (defvar slack-test-open-handler nil
   "The `:on-open' callback recorded by a stubbed `websocket-open'.")
 
+(defun slack-test-user-list-timers ()
+  "The pending timers that would fetch the whole user list."
+  (--filter (eq (timer--function it) #'slack--update-user-list-with-lock)
+            timer-list))
+
+(defun slack-test-cancel-user-list-timers ()
+  "Cancel the timers `slack-test-user-list-timers' returns."
+  (-each (slack-test-user-list-timers) #'cancel-timer))
+
 (defmacro slack-test-with-stubbed-socket (team &rest body)
   "Run BODY with Slack's network and socket transport stubbed for TEAM.
-`slack-request' answers only rtm.connect, so `slack-authorize' runs to
-completion, and `websocket-open' records the callback registered with
-`:on-open' in `slack-test-open-handler' instead of connecting.  Running that
-callback is what a real socket does when the connection comes up.  The team
-lookup table and the connect timeout timer are cleaned up afterwards."
+`slack-request' answers rtm.connect, so `slack-authorize' runs to
+completion, and conversations.list with no conversations, so the room
+lists the socket opening asks for complete; it answers nothing else.
+`websocket-open' records the callback registered with `:on-open' in
+`slack-test-open-handler' instead of connecting.  Running that callback
+is what a real socket does when the connection comes up.  The team
+lookup table, the connect timeout timer and the user list refresh a
+reconnection schedules are cleaned up afterwards."
   (declare (indent 1) (debug t))
   `(let ((slack-test-open-handler nil))
      (unwind-protect
          (cl-letf (((symbol-function 'slack-url-cookie-store) #'ignore)
                    ((symbol-function 'slack-request)
                     (lambda (req)
-                      (when (equal slack-rtm-connect-url (oref req url))
+                      (cond
+                       ((equal slack-rtm-connect-url (oref req url))
                         (funcall (oref req success)
                                  :data (list
                                         :url "wss://example.invalid/socket"
@@ -179,6 +192,9 @@ lookup table and the connect timeout timer are cleaned up afterwards."
                                                     :domain "example")
                                         :self (list :id "U38383838"
                                                     :name "someone-else"))))
+                       ((equal slack-conversations-list-url (oref req url))
+                        (funcall (oref req success)
+                                 :data (list :ok t :channels nil))))
                       req))
                    ((symbol-function 'websocket-open)
                     (lambda (_url &rest args)
@@ -186,6 +202,7 @@ lookup table and the connect timeout timer are cleaned up afterwards."
                       nil)))
            ,@body)
        (slack-ws-cancel-connect-timeout-timer (oref ,team ws))
+       (slack-test-cancel-user-list-timers)
        (remhash slack-test-team-id slack-tokens-by-id))))
 
 (defun slack-test-thread-view (team room thread-ts)
@@ -315,6 +332,83 @@ everything past the first page, and Slack never repeats a
       (should (slack-room-subscribed-thread-p channel other))
       ;; ... and the threads it did not mention are left alone
       (should (slack-test-thread-reply-notifies-p team channel followed)))))
+
+(ert-deftest slack-test-connect-reads-thread-subscriptions-once ()
+  "A connection asks for the followed threads once, after every room list.
+The room lists come one conversation type at a time.  Asking after each
+of them sent four requests per connection, and the first three ran
+before the rooms of the later types were known, so the threads in those
+rooms were skipped."
+  (slack-test-setup
+    (oset team id slack-test-team-id)
+    (oset team token "xoxb-token-for-tests")
+    (oset team ws (make-instance 'slack-team-ws))
+    (let ((listed nil)
+          (listed-when-asked nil))
+      (slack-test-with-stubbed-socket team
+        (cl-letf (((symbol-function 'slack-conversations-list)
+                   (lambda (_team success-callback &optional types _include-archived)
+                     (push (car types) listed)
+                     (funcall success-callback nil nil nil)))
+                  ((symbol-function 'slack-subscriptions-thread-get-view)
+                   (lambda (&rest _args)
+                     (push (reverse listed) listed-when-asked))))
+          (slack-authorize team)
+          (funcall slack-test-open-handler nil)))
+      (should (equal '(("private_channel" "mpim" "im" "public_channel"))
+                     listed-when-asked)))))
+
+(ert-deftest slack-test-first-connect-skips-user-list ()
+  "A first connection does not fetch the whole user list.
+On a large workspace the list is dozens of pages, which compete with the
+room lists for the rate limit; users are fetched as they are met."
+  (slack-test-setup
+    (oset team id slack-test-team-id)
+    (oset team token "xoxb-token-for-tests")
+    (oset team ws (make-instance 'slack-team-ws))
+    (slack-test-with-stubbed-socket team
+      (cl-letf (((symbol-function 'slack-subscriptions-thread-get-view) #'ignore))
+        (slack-authorize team)
+        (funcall slack-test-open-handler nil)
+        (should-not (slack-test-user-list-timers))))))
+
+(ert-deftest slack-test-reconnect-refreshes-user-list ()
+  "A reconnection still refreshes the whole user list, as it always did."
+  (slack-test-setup
+    (oset team id slack-test-team-id)
+    (oset team token "xoxb-token-for-tests")
+    (oset team ws (make-instance 'slack-team-ws))
+    (slack-test-with-stubbed-socket team
+      (cl-letf (((symbol-function 'slack-team-find) (lambda (_id) team))
+                ((symbol-function 'slack-subscriptions-thread-get-view) #'ignore))
+        (slack-ws--reconnect slack-test-team-id)
+        (funcall slack-test-open-handler nil)
+        (should (slack-test-user-list-timers))))))
+
+(ert-deftest slack-test-thread-view-outside-loaded-rooms ()
+  "A followed thread in a room the team does not hold keeps its channel.
+Archived channels are left out of the room lists.  The replies of their
+threads were created without a channel, and each one logged an error."
+  (slack-test-setup
+    (let* ((errors nil)
+           (view (cl-letf (((symbol-function 'slack-log)
+                            (lambda (message _team &rest args)
+                              (when (eq (plist-get args :level) 'error)
+                                (push message errors)))))
+                   (slack-create-thread-view
+                    (list :root_msg (list :type "message"
+                                          :channel "C22222"
+                                          :ts (slack-test-ts 50)
+                                          :user "U11111"
+                                          :text "the root")
+                          :latest_replies (list (list :type "message"
+                                                      :ts (slack-test-ts 51)
+                                                      :thread_ts (slack-test-ts 50)
+                                                      :user "U11111"
+                                                      :text "a reply")))
+                    team))))
+      (should-not errors)
+      (should (equal "C22222" (oref (car (oref view latest-replies)) channel))))))
 
 (ert-deftest slack-test-thread-reply-follows-the-thread ()
   "Replying in a thread asks Slack to follow it.

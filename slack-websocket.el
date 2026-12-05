@@ -968,8 +968,6 @@ Set RECONNECT-P when the opening follows a reconnection."
                 (slack-if-let* ((message (slack-room-find-message room thread-ts)))
                     (oset message subscribed t)))))))))
     (slack-counts-update team)
-    (run-with-timer 3 nil #'slack--update-user-list-with-lock
-                    team)
     (slack-dnd-status-team-info team)
     (slack-vip-list-update team)
     ;; the saved for later list is the only source of
@@ -983,6 +981,12 @@ Set RECONNECT-P when the opening follows a reconnection."
     (slack-maybe-start-presence-timer team)
     (if reconnect-p
         (progn
+          ;; a first connection fetches users as it meets them; the whole
+          ;; list, dozens of pages on a large workspace, is only refreshed
+          ;; on reconnection, delayed so that it does not compete with the
+          ;; room lists for the rate limit
+          (run-with-timer 3 nil #'slack--update-user-list-with-lock
+                          team)
           ;; we don't care if our user list is stale at this point, we try to sub and query presence
           (slack-team-presence-query-and-subscribe team)
           (when (hash-table-p (oref team slack-message-buffer))
@@ -1099,15 +1103,16 @@ lots of public channels."
   (let ((team (or team (slack-team-select))))
     (when slack-update-quick (slack-conversations-list-update-quick team))
     (cl-labels
+        ;; called once per conversation type
         ((success (channels groups ims)
            (slack-team-set-channels team channels)
            (slack-team-set-groups team groups)
            (slack-team-set-ims team ims)
+           (when ims
+             (slack-user-info-request (--map (oref it user) ims) team)))
+         ;; called once, when every type is in
+         (after-all ()
            (slack-counts-update team)
-           (slack-user-info-request
-            (mapcar #'(lambda (im) (oref im user))
-                    (slack-team-ims team))
-            team)
            (when (functionp after-success)
              (funcall after-success team))
            (message ">> Slack is ready!")
@@ -1117,8 +1122,7 @@ lots of public channels."
                       team :level 'info)
            (slack-log "Slack Im List Updated"
                       team :level 'info)))
-      (slack-conversations-list--safe-for-rate-limiting team #'success
-                                                        ))))
+      (slack-conversations-list--safe-for-rate-limiting team #'success #'after-all))))
 
 (defun slack-im-list-update (&optional team after-success)
   "Update TEAM list of private slack conversations.
