@@ -175,7 +175,8 @@ You can also set the enterprise token by running: window.prompt(\"your enterpris
 Now switch to the Applications tab in the Chrome developer tools (or Storage tab in Firefox developer tools).
 Expand Cookies in the left-hand sidebar.
 Click the cookie entry named d and copy its value. Note, use the default encoded version, so don't click the Show URL decoded checkbox.
-ALSO take the d-s and lc cookie and store as 'xoxd-xxxxxxxx; d-s=xxxxxx; lc=xxxxx'.
+ALSO take the d-s, lc and dbd cookies and store as 'xoxd-xxxxxxxx; d-s=xxxxxx; lc=xxxxx; dbd=xxxxx'.
+Slack answers 403 to requests missing the dbd cookie, so it is required too.
 Now you're done and can close the window.
 
 For further explanation, see the documentation for the emojme project: (github.com/jackellenberger/emojme)

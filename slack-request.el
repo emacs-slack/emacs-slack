@@ -49,7 +49,12 @@
   "Store required cookies for websocket connection for given TEAM."
   (url-cookie-store "d" (slack-team-d-cookie team) nil ".slack.com" "/" t)
   (url-cookie-store "d-s" (slack-team-d-s-cookie team) nil ".slack.com" "/" t)
-  (url-cookie-store "lc" (slack-team-lc-cookie team) nil ".slack.com" "/" t))
+  (url-cookie-store "lc" (slack-team-lc-cookie team) nil ".slack.com" "/" t)
+  ;; slack answers 403 without the dbd cookie, but older registered
+  ;; cookies may not have it, so store it only when present
+  (let ((dbd (slack-team-dbd-cookie team)))
+    (when dbd
+      (url-cookie-store "dbd" dbd nil ".slack.com" "/" t))))
 
 (defun slack-parse ()
   (json-parse-buffer :object-type 'plist :array-type 'list :false-object :json-false :null-object nil))

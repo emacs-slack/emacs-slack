@@ -47,7 +47,7 @@ If your token expires, you can use `slack-refresh-token` for a way to refresh in
   (slack-register-team
      :name "clojurians"
      :token "xoxc-sssssssssss-88888888888-hhhhhhhhhhh-jjjjjjjjjj"
-     :cookie "xoxd-sssssssssss-88888888888-hhhhhhhhhhh-jjjjjjjjjj; d-s=888888888888; lc=888888888888"
+     :cookie "xoxd-sssssssssss-88888888888-hhhhhhhhhhh-jjjjjjjjjj; d-s=888888888888; lc=888888888888; dbd=888888888888"
      :full-and-display-names t
      :default t
      :subscribed-channels nil ;; using slack-extra-subscribed-channels because I can change it dynamically
@@ -83,6 +83,13 @@ That will make the message read only when cursor hovered on the message.
 
 Use the interactive command `slack-refresh-token` because it has the
 most complete instructions to get token and cookies required for emacs-slack to work.
+
+For `xoxc` tokens the registered cookie must carry the `d` value
+followed by the other cookies, like
+`xoxd-xxxx; d-s=xxxx; lc=xxxx; dbd=xxxx`. Slack answers 403 to
+requests missing the `dbd` cookie, so it is required as well. The
+value is sent as-is in the `Cookie` header, so keep the first value
+bare and the others as `name=value` pairs separated by `; `.
 
 For further explanation, see the documentation for the emojme project:
 [(github.com/jackellenberger/emojme)](https://github.com/jackellenberger/emojme#slack-for-web)

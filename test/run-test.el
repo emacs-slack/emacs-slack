@@ -782,6 +782,28 @@ text property and a keymap so it can be clicked to open a profile."
       (should (string= "Wf99999" (slack-block-to-string element)))
       (should (string= "Wf99999" (slack-block-to-mrkdwn element))))))
 
+(ert-deftest slack-test-team-cookie-parsers ()
+  ;; the new format carries dbd after lc
+  (let ((team (make-instance 'slack-team
+                             :cookie "xoxd-abcdef; d-s=111; lc=222; dbd=333")))
+    (should (string= "333" (slack-team-dbd-cookie team)))
+    (should (string= "111" (slack-team-d-s-cookie team)))
+    (should (string= "222" (slack-team-lc-cookie team))))
+  ;; the old format without dbd keeps parsing, dbd is just absent
+  (let ((team (make-instance 'slack-team
+                             :cookie "xoxd-abcdef; d-s=111; lc=222")))
+    (should (null (slack-team-dbd-cookie team)))
+    (should (string= "111" (slack-team-d-s-cookie team)))
+    (should (string= "222" (slack-team-lc-cookie team))))
+  ;; a missing lc falls back to d-s, as before
+  (let ((team (make-instance 'slack-team :cookie "xoxd-abcdef; d-s=111")))
+    (should (string= "111" (slack-team-d-s-cookie team)))
+    (should (string= "111" (slack-team-lc-cookie team))))
+  ;; no cookie at all is handled
+  (let ((team (make-instance 'slack-team)))
+    (should (null (slack-team-dbd-cookie team)))
+    (should (null (slack-team-lc-cookie team)))))
+
 (defun slack-test-parse-blocks (str)
   (let* ((json-object-type 'plist)
          (json-array-type 'list))

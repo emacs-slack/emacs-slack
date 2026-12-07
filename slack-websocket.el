@@ -940,47 +940,9 @@ Set RECONNECT-P when the opening follows a reconnection."
                (run-with-idle-timer 5 t
                                     #'slack-team-watch-emoji-download-complete
                                     team paths))))
-    (slack-conversations-list-update
-     team
-     (lambda (team)
-       ;; update the thread subscriptions
-       (slack-subscriptions-thread-get-view
-        team
-        nil
-        (lambda (_total _new threads has-more)
-          ;; The listing is only authoritative when it is complete: a thread we
-          ;; forget here is not reported again, so a partial answer would lose
-          ;; the pages we have not fetched yet.
-          (unless has-more
-            (--each
-                (append (hash-table-values (oref team channels))
-                        (hash-table-values (oref team groups))
-                        (hash-table-values (oref team ims)))
-              (slack-room-forget-subscribed-threads it)))
-          (--each threads
-            (let* ((root (oref it root-msg))
-                   (room (slack-room-find (oref root channel) team))
-                   (thread-ts (slack-ts root)))
-              (when room
-                ;; recorded on the room, so a followed thread whose root is
-                ;; older than the loaded history is not lost
-                (slack-room-subscribe-thread room thread-ts)
-                (slack-if-let* ((message (slack-room-find-message room thread-ts)))
-                    (oset message subscribed t)))))))))
-    (slack-counts-update team)
-    (slack-dnd-status-team-info team)
-    (slack-vip-list-update team)
-    ;; the saved for later list is the only source of
-    ;; the starred state: `conversations.history' does
-    ;; not carry `is_starred' since saved items
-    ;; replaced stars
-    (slack-stars-list-request team)
-    (slack-command-list-update team)
-    (slack-usergroup-list-update team)
-    (slack-update-modeline)
-    (slack-maybe-start-presence-timer team)
     (if reconnect-p
         (progn
+          (slack-conversations-list-update-quick team)
           ;; a first connection fetches users as it meets them; the whole
           ;; list, dozens of pages on a large workspace, is only refreshed
           ;; on reconnection, delayed so that it does not compete with the
@@ -1005,8 +967,47 @@ Set RECONNECT-P when the opening follows a reconnection."
                           slack-pinned-items-buffer-mode)))
       ;; data to load only on new connections
       (progn
+        (slack-conversations-list-update
+         team
+         (lambda (team)
+           ;; update the thread subscriptions
+           (slack-subscriptions-thread-get-view
+            team
+            nil
+            (lambda (_total _new threads has-more)
+              ;; The listing is only authoritative when it is complete: a thread we
+              ;; forget here is not reported again, so a partial answer would lose
+              ;; the pages we have not fetched yet.
+              (unless has-more
+                (--each
+                    (append (hash-table-values (oref team channels))
+                            (hash-table-values (oref team groups))
+                            (hash-table-values (oref team ims)))
+                  (slack-room-forget-subscribed-threads it)))
+              (--each threads
+                (let* ((root (oref it root-msg))
+                       (room (slack-room-find (oref root channel) team))
+                       (thread-ts (slack-ts root)))
+                  (when room
+                    ;; recorded on the room, so a followed thread whose root is
+                    ;; older than the loaded history is not lost
+                    (slack-room-subscribe-thread room thread-ts)
+                    (slack-if-let* ((message (slack-room-find-message room thread-ts)))
+                        (oset message subscribed t)))))))))
         (when slack-buffer-emojify
           (slack-download-emoji team #'on-emoji-download))))
+    (slack-counts-update team)
+    (slack-dnd-status-team-info team)
+    (slack-vip-list-update team)
+    ;; the saved for later list is the only source of
+    ;; the starred state: `conversations.history' does
+    ;; not carry `is_starred' since saved items
+    ;; replaced stars
+    (slack-stars-list-request team)
+    (slack-command-list-update team)
+    (slack-usergroup-list-update team)
+    (slack-update-modeline)
+    (slack-maybe-start-presence-timer team)
     ))
 
 (defun slack-authorize (team &optional error-callback success-callback)
