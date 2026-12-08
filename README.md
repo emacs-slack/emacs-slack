@@ -82,10 +82,14 @@ That will make the message read only when cursor hovered on the message.
 ## How to get token and cookie
 
 The easiest way is the interactive command `slack-refresh-token`: it
-extracts the token and the cookie from a locally installed, signed-in
-Slack desktop app (or Chrome) and applies them to your team. It falls
-back to instructions for manual extraction when no local client store
-is usable.
+extracts the token and the cookies (`d`, `dbd`, `d-s` and `lc`) from a
+locally installed, signed-in Slack desktop app (or Chrome) and applies
+them to your team. It falls back to instructions for manual extraction
+when no local client store is usable. On Linux, both standard
+(`~/.config`) and snap installation locations are searched. The
+extracted `d-s` and `lc` cookies matter for a device-bound Chrome
+session: without them on the websocket handshake the connection
+accepts but room buffers receive no events.
 
 For `xoxc` tokens the registered cookie carries the `d` value, like
 `xoxd-xxxx`. The value is sent as-is in the `Cookie` header prefixed
@@ -94,6 +98,12 @@ example a `dbd` cookie for a device-bound Chrome session) pass
 through unchanged.  If your organization still requires the older
 `d-s` or `lc` cookies, take them the same way and add them as
 `name=value` pairs.
+
+On Linux the extractor reads the safe-storage secret from the keyring
+with `secret-tool` (or `kwallet-cli` on KDE); when no keyring service
+is reachable it falls back to Chromium's well-known default password,
+which only works if the browser was also started without keyring
+access. It additionally needs `sqlite3` and `openssl` on the `PATH`.
 
 For further explanation, see the documentation for the emojme project:
 [(github.com/jackellenberger/emojme)](https://github.com/jackellenberger/emojme#slack-for-web)

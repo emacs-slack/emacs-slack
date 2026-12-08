@@ -17,7 +17,8 @@
 
 ;;; Commentary:
 
-;; Extract Slack credentials (xoxc tokens and the d/dbd cookies) from the
+;; Extract Slack credentials (xoxc tokens and the session cookies:
+;; d, dbd, d-s and lc) from the
 ;; local Chromium stores of the Slack desktop app and Chrome, so
 ;; `slack-refresh-token' can fill a team without manual copy-paste.
 ;;
@@ -44,7 +45,9 @@
 ;; Chrome session is device-bound: its requests need the d cookie AND
 ;; the dbd cookie, and dbd is re-issued roughly every 30 minutes while
 ;; Chrome runs, so credentials extracted from Chrome only bridge until
-;; the next rotation.
+;; the next rotation.  The websocket handshake additionally wants the
+;; lc and d-s cookies of the browser session, so those are extracted
+;; alongside d and dbd and registered in the same cookie string.
 ;;
 ;; sqlite3, openssl and curl are expected on the PATH; when a source
 ;; fails for any reason the next one is tried.
@@ -79,13 +82,17 @@
 (defun slack-auth-extract--call (program args &optional input)
   "Run PROGRAM with ARGS and INPUT on stdin, return (STATUS . OUTPUT).
 OUTPUT is always an unibyte string, so binary subprocess output
-survives comparison and slicing."
-  (let ((coding-system-for-read 'binary)
-        (coding-system-for-write 'binary))
-    (with-temp-buffer
-      (set-buffer-multibyte nil)
-      (let ((status (apply #'call-process-region input nil program nil t nil args)))
-        (cons status (buffer-string))))))
+survives comparison and slicing.  Returns nil when PROGRAM does
+not exist, so a missing optional tool (e.g. kwallet-cli) just
+fails that source instead of aborting it."
+  (if (not (executable-find program))
+      nil
+    (let ((coding-system-for-read 'binary)
+          (coding-system-for-write 'binary))
+      (with-temp-buffer
+        (set-buffer-multibyte nil)
+        (let ((status (apply #'call-process-region input nil program nil t nil args)))
+          (cons status (buffer-string)))))))
 
 (defun slack-auth-extract--stdout (result)
   "Return the output of RESULT when its status is zero."
@@ -254,7 +261,7 @@ blobs come back hex-encoded and survive the pipe."
                               (slack-auth-extract--call
                                "sqlite3"
                                (list "-cmd" ".mode quote" tmp
-                                     "select host_key, name, encrypted_value from cookies where name in ('d','dbd') and host_key like '%slack.com';"))))
+                                     "select host_key, name, encrypted_value from cookies where name in ('d','dbd','d-s','lc') and host_key like '%slack.com';"))))
             (dolist (row (split-string output "\n" t))
               ;; .mode quote renders a row as 'text','text',X'HEX':
               ;; text fields in single quotes, blobs as X'...' hex.
@@ -454,24 +461,46 @@ Returns (TEAM-ID . URL) when the token is alive, nil otherwise."
 
 ;;; Sources
 
+(defun slack-auth-extract--app-candidate-dirs (kind)
+  "Return the candidate data directories of the client for KIND,
+most common install first.  Chrome browsers are profile
+directories (the profile subdirectory is appended later), the Slack
+desktop app is used as-is."
+  (pcase kind
+    ('desktop (cond ((eq system-type 'darwin)
+                     '("~/Library/Application Support/Slack"))
+                    ((memq system-type '(gnu/linux gnu kfreebsd))
+                     '("~/.config/Slack"
+                       "~/snap/slack/current/.config/Slack"))))
+    ('chrome (cond ((eq system-type 'darwin)
+                    '("~/Library/Application Support/Google/Chrome"))
+                   ((memq system-type '(gnu/linux gnu kfreebsd))
+                    '("~/.config/google-chrome"
+                      "~/.config/chromium"
+                      "~/snap/chromium/common/chromium"))))))
+
 (defun slack-auth-extract--app-dir (kind)
-  "Return the data directory of the client for KIND, or nil when
-the platform is unsupported."
-  (let ((dir (pcase kind
-               ('desktop (cond ((eq system-type 'darwin)
-                                "~/Library/Application Support/Slack")
-                               ((memq system-type '(gnu/linux gnu kfreebsd))
-                                "~/.config/Slack")))
-               ('chrome (cond ((eq system-type 'darwin)
-                               "~/Library/Application Support/Google/Chrome")
-                              ((memq system-type '(gnu/linux gnu kfreebsd))
-                               "~/.config/google-chrome"))))))
-    (when dir
-      (let ((full (if (eq kind 'chrome)
-                      (expand-file-name slack-auth-extract-chrome-profile
-                                        (expand-file-name dir))
-                    (expand-file-name dir))))
-        (and (file-directory-p full) full)))))
+  "Return the first existing data directory of the client for KIND,
+or nil when the platform is unsupported or nothing is installed."
+  (let ((profile-dir (eq kind 'chrome)))
+    (--find (file-directory-p it)
+            (mapcar
+             (lambda (dir)
+               (let ((full (expand-file-name dir)))
+                 (if profile-dir
+                     (expand-file-name slack-auth-extract-chrome-profile full)
+                   full)))
+             (slack-auth-extract--app-candidate-dirs kind)))))
+
+(defun slack-auth-extract--sort-cookies (cookies)
+  "Return the (NAME . VALUE) pairs of COOKIES in a stable order:
+the d cookie first (registered cookie strings hand the first
+segment to `slack-team-d-cookie'), then the websocket-relevant
+companions."
+  (let ((order '("d" "dbd" "d-s" "lc")))
+    (--sort (< (-elem-index (car it) order)
+               (-elem-index (car other) order))
+           (--filter (member (car it) order) cookies))))
 
 (defun slack-auth-extract--from-store (kind)
   "Extract and validate credentials from the client store for KIND.
@@ -480,9 +509,10 @@ Returns a plist (:source :token :enterprise-token :cookie) or nil."
                (password (slack-auth-extract--store-password kind))
                (cookies (slack-auth-extract--read-cookies dir password))
                (d (cdr (assoc "d" cookies))))
-    (let* ((dbd (cdr (assoc "dbd" cookies)))
-           (header (if dbd (format "d=%s; dbd=%s" d dbd) (format "d=%s" d)))
-           (registered (if dbd (format "%s; dbd=%s" d dbd) d))
+    (let* ((cookies (slack-auth-extract--sort-cookies cookies))
+           (header (string-join
+                    (--map (format "%s=%s" (car it) (cdr it)) cookies)
+                    "; "))
            (tokens (slack-auth-extract--scan-tokens
                     (expand-file-name "Local Storage/leveldb" dir)))
            (workspace nil)
@@ -498,7 +528,7 @@ Returns a plist (:source :token :enterprise-token :cookie) or nil."
         (list :source (if (eq kind 'desktop) "Slack desktop app" "Chrome")
               :token workspace
               :enterprise-token org
-              :cookie registered)))))
+              :cookie header)))))
 
 (defun slack-auth-extract-from-desktop ()
   "Extract credentials from the Slack desktop app store.

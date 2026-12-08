@@ -367,7 +367,7 @@ when that fails, fall back to showing
     (browse-url "https://my.slack.com/customize")
     (switch-to-buffer-other-window (get-buffer-create "instructions"))
     (insert (funcall slack-edit-refresh-token-instructions slack-refresh-token-instructions))
-    (slack-stop)))
+    (slack-stop nil)))
 
 (defun slack-show-channel-info ()
   "Show an org mode buffer with channel information."
