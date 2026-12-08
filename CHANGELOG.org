@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 
 * 0.0.5 (unreleased)
 
+** Added
+
+- ~slack-refresh-token~ now extracts the token and cookies from a locally
+  installed, signed-in Slack desktop app or Chrome store instead of only
+  showing manual instructions.  The new ~slack-auth-extract~ module reads
+  the Chromium LevelDB token stores and decrypts the cookie database with
+  the system keychain secret (macOS Keychain, Linux =secret-tool= or
+  =kwallet-cli=), validates every candidate against =auth.test=, and
+  applies the result to the team before reconnecting.  The manual
+  instructions remain as the fallback.
+- The new ~slack-refresh-token-credentials-function~ defcustom is called
+  with the extracted credentials plist (:source, :token,
+  :enterprise-token, :cookie) so you can persist them for the next
+  session, for example into auth-source.
+
+** Changed
+
+- The registered cookie for =xoxc= teams is just the =d= cookie value.
+  The =d-s= and =lc= cookies are no longer required, and extra
+  =name=value= segments in a registered cookie (such as =dbd= for a
+  device-bound Chrome session, or an organization specific =d-s= or
+  =lc=) are passed through in the =Cookie= header and stored for the
+  websocket handshake unchanged.
+
+** Removed
+
+- The runtime =dbd= cookie refresh.  Slack desktop app sessions are not
+  device-bound, so the =d= cookie alone authenticates and there is
+  nothing to refresh; a =dbd= in a registered cookie string is still
+  sent as before.
+
 ** Fixed
 
 - Opening the websocket asks for the followed threads once, after every room list is in.  ~slack-conversations-list-update~ lists the rooms one conversation type at a time and ran its callbacks after each type, so a connection asked =subscriptions.thread.getView= four times; the first three answers skipped the threads in rooms not listed yet, and logged an error for each of their replies.  The counts and the users of direct messages were also fetched four times.  A thread in a room the team does not hold, such as an archived channel, now keeps its channel instead of logging an error.  The connection tests stubbed away the room lists, so the subscription refresh never ran in them; they now answer with an empty workspace.

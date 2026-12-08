@@ -783,26 +783,53 @@ text property and a keymap so it can be clicked to open a profile."
       (should (string= "Wf99999" (slack-block-to-mrkdwn element))))))
 
 (ert-deftest slack-test-team-cookie-parsers ()
-  ;; the new format carries dbd after lc
+  ;; the cookie header is the registered string prefixed with d=;
+  ;; extra segments such as dbd pass through verbatim
   (let ((team (make-instance 'slack-team
-                             :cookie "xoxd-abcdef; d-s=111; lc=222; dbd=333")))
-    (should (string= "333" (slack-team-dbd-cookie team)))
-    (should (string= "111" (slack-team-d-s-cookie team)))
-    (should (string= "222" (slack-team-lc-cookie team))))
-  ;; the old format without dbd keeps parsing, dbd is just absent
+                             :token "xoxc-11111-22222-33333-44444"
+                             :cookie "xoxd-abcdef; dbd=333")))
+    (should (string= "d=xoxd-abcdef; dbd=333"
+                     (slack-request-cookie-header team))))
+  ;; a registered cookie without dbd is passed through unchanged
   (let ((team (make-instance 'slack-team
-                             :cookie "xoxd-abcdef; d-s=111; lc=222")))
-    (should (null (slack-team-dbd-cookie team)))
-    (should (string= "111" (slack-team-d-s-cookie team)))
-    (should (string= "222" (slack-team-lc-cookie team))))
-  ;; a missing lc falls back to d-s, as before
-  (let ((team (make-instance 'slack-team :cookie "xoxd-abcdef; d-s=111")))
-    (should (string= "111" (slack-team-d-s-cookie team)))
-    (should (string= "111" (slack-team-lc-cookie team))))
-  ;; no cookie at all is handled
-  (let ((team (make-instance 'slack-team)))
-    (should (null (slack-team-dbd-cookie team)))
-    (should (null (slack-team-lc-cookie team)))))
+                             :token "xoxc-11111-22222-33333-44444"
+                             :cookie "xoxd-abcdef")))
+    (should (string= "d=xoxd-abcdef"
+                     (slack-request-cookie-header team))))
+  ;; no cookie at all yields no header
+  (let ((team (make-instance 'slack-team
+                             :token "xoxc-11111-22222-33333-44444")))
+    (should (null (slack-request-cookie-header team)))))
+
+(ert-deftest slack-test-url-cookie-store ()
+  ;; a single segment stores only the d cookie
+  (let (stored)
+    (cl-letf (((symbol-function 'url-cookie-store)
+               (lambda (name value &rest _) (push (cons name value) stored))))
+      (slack-url-cookie-store
+       (make-instance 'slack-team :cookie "xoxd-abcdef")))
+    (should (equal stored '(("d" . "xoxd-abcdef")))))
+  ;; further name=value segments are stored under their own names
+  (let (stored)
+    (cl-letf (((symbol-function 'url-cookie-store)
+               (lambda (name value &rest _) (push (cons name value) stored))))
+      (slack-url-cookie-store
+       (make-instance 'slack-team :cookie "xoxd-abcdef; dbd=333; d-s=111")))
+    (should (equal stored '(("d-s" . "111") ("dbd" . "333")
+                            ("d" . "xoxd-abcdef")))))
+  ;; a segment without = is skipped and a value may contain =
+  (let (stored)
+    (cl-letf (((symbol-function 'url-cookie-store)
+               (lambda (name value &rest _) (push (cons name value) stored))))
+      (slack-url-cookie-store
+       (make-instance 'slack-team :cookie "xoxd-abcdef; garbage; dbd=aa=bb")))
+    (should (equal stored '(("dbd" . "aa=bb") ("d" . "xoxd-abcdef")))))
+  ;; no cookie stores nothing
+  (let (stored)
+    (cl-letf (((symbol-function 'url-cookie-store)
+               (lambda (name value &rest _) (push (cons name value) stored))))
+      (slack-url-cookie-store (make-instance 'slack-team)))
+    (should (null stored))))
 
 (defun slack-test-parse-blocks (str)
   (let* ((json-object-type 'plist)
@@ -1486,6 +1513,7 @@ just the sender."
 (defvar slack-tests-to-run
   (list
    "slack-export-test.el"
+   "slack-auth-extract-test.el"
    "slack-modeline-test.el"
    "slack-vip-test.el"
    "slack-activity-feed-test.el"

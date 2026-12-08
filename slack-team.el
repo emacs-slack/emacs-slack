@@ -291,32 +291,6 @@ This seems necessary for allowing api call to still carry d-s.
 TODO I should experiment to see if api calls require cookies."
   (nth 0 (s-split ";" (oref this cookie))))
 
-(cl-defmethod slack-team-d-s-cookie ((this slack-team))
-  "Get d-s cookie useful to authenticate to websocket."
-  (slack-team-named-cookie this "d-s"))
-
-(cl-defmethod slack-team-lc-cookie ((this slack-team))
-  "Get lc cookie useful to authenticate to websocket."
-  (or (slack-team-named-cookie this "lc")
-      ;; assuming we can default to d-s if not present because I am not sure if it is always needed
-      (slack-team-d-s-cookie this)))
-
-(cl-defmethod slack-team-named-cookie ((this slack-team) name)
-  "Return the value of the cookie named NAME from THIS team's cookie string.
-The registered cookie is the d value followed by name=value pairs
-separated by semicolons."
-  (let ((cookie (oref this cookie))
-        (prefix (concat name "=")))
-    (when cookie
-      (--when-let (--first (string-prefix-p prefix (s-trim it))
-                           (s-split ";" cookie))
-        (s-trim (substring (s-trim it) (length prefix)))))))
-
-(cl-defmethod slack-team-dbd-cookie ((this slack-team))
-  "Get dbd cookie for THIS team.
-Slack answers 403 to requests missing it."
-  (slack-team-named-cookie this "dbd"))
-
 (cl-defmethod slack-team-missing-user-ids ((this slack-team) user-ids)
   (let ((exists-user-ids (hash-table-keys (oref this users))))
     (cl-remove-if #'(lambda (e) (cl-find e exists-user-ids :test #'string=))

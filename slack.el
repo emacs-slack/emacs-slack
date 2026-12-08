@@ -80,6 +80,7 @@
 
 (require 'slack-websocket)
 (require 'slack-request)
+(require 'slack-auth-extract)
 (require 'slack-usergroup)
 (require 'slack-modeline)
 (require 'slack-create-message)
@@ -164,6 +165,12 @@ When `never', never display typing indicator."
   :group 'slack)
 
 (defcustom slack-refresh-token-instructions "
+Automatic refresh (Slack desktop app or Chrome installed and signed in):
+run `M-x slack-refresh-token' again after dismissing this buffer; it
+extracts the token and cookie from the local client stores and may
+have succeeded this time.
+
+Manual refresh:
 Using Chrome, open and sign into the slack customization page, e.g. https://my.slack.com/customize
 Right click anywhere on the page and choose \"inspect\" from the context menu. This will open the Chrome developer tools.
 Find the console (it's one of the tabs in the developer tools window)
@@ -175,8 +182,9 @@ You can also set the enterprise token by running: window.prompt(\"your enterpris
 Now switch to the Applications tab in the Chrome developer tools (or Storage tab in Firefox developer tools).
 Expand Cookies in the left-hand sidebar.
 Click the cookie entry named d and copy its value. Note, use the default encoded version, so don't click the Show URL decoded checkbox.
-ALSO take the d-s, lc and dbd cookies and store as 'xoxd-xxxxxxxx; d-s=xxxxxx; lc=xxxxx; dbd=xxxxx'.
-Slack answers 403 to requests missing the dbd cookie, so it is required too.
+ALSO take the dbd cookie and store as 'xoxd-xxxxxxxx; dbd=xxxxx'. A Chrome session is device-bound and Slack answers 403 to its d cookie alone.
+Note that the dbd cookie is short-lived: Chrome reissues it roughly every 30 minutes while it runs, and the old value stops working, so a manually extracted Chrome session only bridges until the next rotation. A signed-in Slack desktop app has no such requirement, and `M-x slack-refresh-token' extracts that session automatically.
+Should authentication still fail, your organization may also require the d-s and lc cookies: take them the same way from the cookie list and store them as name=value pairs too, e.g. 'xoxd-xxxxxxxx; dbd=xxxxx; d-s=xxxxx; lc=xxxxx'. Everything after the d value is sent as-is in the Cookie header.
 Now you're done and can close the window.
 
 For further explanation, see the documentation for the emojme project: (github.com/jackellenberger/emojme)
@@ -201,6 +209,18 @@ Then use `slack-start' to make the changes effective.
 (defcustom slack-edit-refresh-token-instructions #'identity
   "A function to edit `slack-refresh-token-instructions' before they are displayed.
 You can add it to append custom instructions that depend on context.")
+
+(defcustom slack-refresh-token-credentials-function nil
+  "Function run with the credentials extracted by `slack-refresh-token'.
+It is called with one argument, the plist returned by
+`slack-auth-extract-credentials' with the keys :source, :token,
+:enterprise-token and :cookie, after the values have been applied
+to the team.  Use it for side effects such as persisting the
+values so the next session picks them up, for example into
+auth-source.  When nil, the extracted credentials are only applied
+to the running team."
+  :type '(choice (const :tag "Do nothing" nil) function)
+  :group 'slack)
 
 ;;;###autoload
 (defun slack-start (&optional team)
@@ -318,16 +338,36 @@ Available options (property name, type, default value)
     'kill-buffer))
 
 (defun slack-refresh-token ()
-  "Refresh slack tokens helper."
+  "Refresh the credentials of the current team.
+Try to extract the token and cookies from the local Slack desktop
+app or Chrome stores first (see `slack-auth-extract-credentials');
+when that fails, fall back to showing
+`slack-refresh-token-instructions' for manual entry."
   (interactive)
-  ;; https://github.com/emacs-slack/emacs-slack/issues/566#issuecomment-1208866953
   (message "Deleting %s to clear old Slack cookies" (request--curl-cookie-jar))
   (delete-file (request--curl-cookie-jar))
-  (kill-new "window.prompt(\"your api token is: \", TS.boot_data.api_token)")
-  (browse-url "https://my.slack.com/customize")
-  (switch-to-buffer-other-window (get-buffer-create "instructions"))
-  (insert (funcall slack-edit-refresh-token-instructions slack-refresh-token-instructions))
-  (slack-stop))
+  (-if-let (creds (slack-auth-extract-credentials))
+      (let ((token (plist-get creds :token))
+            (cookie (plist-get creds :cookie))
+            (enterprise-token (plist-get creds :enterprise-token))
+            (team (or slack-current-team
+                      (slack-register-team
+                       :name (read-from-minibuffer "Team Name: ")
+                       :token (plist-get creds :token)
+                       :cookie (plist-get creds :cookie)))))
+        (oset team token token)
+        (oset team cookie cookie)
+        (oset team enterprise-token enterprise-token)
+        (when slack-refresh-token-credentials-function
+          (funcall slack-refresh-token-credentials-function creds))
+        (slack-start team)
+        (message "Refreshed credentials from %s" (plist-get creds :source)))
+    ;; manual fallback
+    (kill-new "window.prompt(\"your api token is: \", TS.boot_data.api_token)")
+    (browse-url "https://my.slack.com/customize")
+    (switch-to-buffer-other-window (get-buffer-create "instructions"))
+    (insert (funcall slack-edit-refresh-token-instructions slack-refresh-token-instructions))
+    (slack-stop)))
 
 (defun slack-show-channel-info ()
   "Show an org mode buffer with channel information."

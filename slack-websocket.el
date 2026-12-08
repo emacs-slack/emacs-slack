@@ -930,6 +930,36 @@ represent activity."
          )
     (puthash (oref team id) (run-with-timer 7 t 'slack-request-set-presence team "auto") slack-presence-timers)))
 
+(defun slack-refresh-thread-subscriptions (team)
+  "Re-read TEAM's followed threads from the server and apply them locally.
+A thread followed in another client, or while this Emacs was
+offline, is only known to Slack, so every connection re-reads the
+list.  Rooms must already be known: a thread in a room we do not
+hold is skipped."
+  (slack-subscriptions-thread-get-view
+   team
+   nil
+   (lambda (_total _new threads has-more)
+     ;; The listing is only authoritative when it is complete: a thread we
+     ;; forget here is not reported again, so a partial answer would lose
+     ;; the pages we have not fetched yet.
+     (unless has-more
+       (--each
+           (append (hash-table-values (oref team channels))
+                   (hash-table-values (oref team groups))
+                   (hash-table-values (oref team ims)))
+         (slack-room-forget-subscribed-threads it)))
+     (--each threads
+       (let* ((root (oref it root-msg))
+              (room (slack-room-find (oref root channel) team))
+              (thread-ts (slack-ts root)))
+         (when room
+           ;; recorded on the room, so a followed thread whose root is
+           ;; older than the loaded history is not lost
+           (slack-room-subscribe-thread room thread-ts)
+           (slack-if-let* ((message (slack-room-find-message room thread-ts)))
+               (oset message subscribed t))))))))
+
 (defun slack-ws-on-open (team reconnect-p)
   "Reload TEAM now that a websocket opened.
 Set RECONNECT-P when the opening follows a reconnection."
@@ -943,6 +973,10 @@ Set RECONNECT-P when the opening follows a reconnection."
     (if reconnect-p
         (progn
           (slack-conversations-list-update-quick team)
+          ;; rooms are already known from the first connection, so the
+          ;; subscriptions can be re-read without fetching the whole
+          ;; room list again
+          (slack-refresh-thread-subscriptions team)
           ;; a first connection fetches users as it meets them; the whole
           ;; list, dozens of pages on a large workspace, is only refreshed
           ;; on reconnection, delayed so that it does not compete with the
@@ -970,30 +1004,9 @@ Set RECONNECT-P when the opening follows a reconnection."
         (slack-conversations-list-update
          team
          (lambda (team)
-           ;; update the thread subscriptions
-           (slack-subscriptions-thread-get-view
-            team
-            nil
-            (lambda (_total _new threads has-more)
-              ;; The listing is only authoritative when it is complete: a thread we
-              ;; forget here is not reported again, so a partial answer would lose
-              ;; the pages we have not fetched yet.
-              (unless has-more
-                (--each
-                    (append (hash-table-values (oref team channels))
-                            (hash-table-values (oref team groups))
-                            (hash-table-values (oref team ims)))
-                  (slack-room-forget-subscribed-threads it)))
-              (--each threads
-                (let* ((root (oref it root-msg))
-                       (room (slack-room-find (oref root channel) team))
-                       (thread-ts (slack-ts root)))
-                  (when room
-                    ;; recorded on the room, so a followed thread whose root is
-                    ;; older than the loaded history is not lost
-                    (slack-room-subscribe-thread room thread-ts)
-                    (slack-if-let* ((message (slack-room-find-message room thread-ts)))
-                        (oset message subscribed t)))))))))
+           ;; the room lists are in, so the subscriptions can be
+           ;; matched against the rooms we just learned about
+           (slack-refresh-thread-subscriptions team)))
         (when slack-buffer-emojify
           (slack-download-emoji team #'on-emoji-download))))
     (slack-counts-update team)
