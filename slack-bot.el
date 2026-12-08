@@ -30,6 +30,8 @@
 
 (defconst slack-bot-info-url "https://slack.com/api/bots.info")
 
+(defvar slack-bot-errors-to-skip '("bot_not_found" "bots_not_found") "Bot errors to skip")
+
 (defun slack-find-bot (id team)
   (gethash id (oref team bots)))
 
@@ -38,7 +40,7 @@
 
 Missing bot metadata is expected when history contains a deleted bot or a
 bot from a shared workspace that the current token cannot inspect."
-  (unless (member error '("bot_not_found" "bots_not_found"))
+  (unless (member error slack-bot-errors-to-skip)
     (message "Failed to request %s: %s" request-name error)))
 
 (defun slack-bot-info-request (bot-id team &optional after-success)
