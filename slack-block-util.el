@@ -27,6 +27,8 @@
 (require 'eieio)
 (require 'slack-util)
 
+(declare-function language-detection-string "ext:language-detection" (string))
+
 (defcustom slack-block-highlight-source nil
   "If non-nil, highlight source blocks in messages.
 You need to install `language-detection' for this to work."

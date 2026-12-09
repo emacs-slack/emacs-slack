@@ -29,6 +29,8 @@
 (require 'slack-request)
 (require 'slack-buffer)
 
+(declare-function slack-message-remove-file "slack-message-compose-buffer" ())
+
 (defconst slack-file-get-upload-url-url
   "https://slack.com/api/files.getUploadURLExternal")
 

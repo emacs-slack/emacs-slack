@@ -34,6 +34,9 @@
 (require 'slack-vip)
 (require 'slack-team)
 
+(declare-function slack-open-url "slack-room-buffer" (url))
+(declare-function slack-open-message "slack-message-buffer" (team room ts thread-ts))
+
 (defclass slack-rich-text-element-style ()
   ((bold :initarg :bold :type boolean)
    (italic :initarg :italic :type boolean)

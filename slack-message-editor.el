@@ -26,6 +26,7 @@
 (require 'slack-util)
 (require 'slack-room)
 (require 'slack-message-sender)
+(require 'slack-buffer)
 
 (defconst slack-message-edit-url "https://slack.com/api/chat.update")
 (defconst slack-message-edit-buffer-name "*Slack - Edit message*")

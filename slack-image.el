@@ -25,6 +25,7 @@
 ;;; Code:
 (require 'slack-util)
 (require 'slack-team)
+(require 'slack-request)
 
 (defcustom slack-profile-image-file-directory temporary-file-directory
   "Default directory for slack profile images."

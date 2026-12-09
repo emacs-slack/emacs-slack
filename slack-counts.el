@@ -28,6 +28,8 @@
 (require 'slack-team)
 (require 'slack-request)
 
+(declare-function slack-update-modeline "slack-modeline" ())
+
 (defconst slack-client-counts-url "https://slack.com/api/client.counts")
 
 (defclass slack-counts-base ()

@@ -34,6 +34,8 @@
 (require 'slack-star)
 (require 'slack-defcustoms)
 
+(declare-function slack-room-display "slack-message-buffer" (room team &optional success-callback))
+
 (define-derived-mode slack-thread-message-buffer-mode
   slack-buffer-mode
   "Slack Thread Message"

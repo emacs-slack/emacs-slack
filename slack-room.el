@@ -32,6 +32,8 @@
 (require 'slack-user)
 (require 'slack-counts)
 
+(declare-function slack-conversations-mark "slack-conversations" (room team ts &optional after-success))
+
 (defface slack-room-unread-face
   '((t (:weight bold)))
   ;; '((t (:box (:line-width 1 :style released-button))))

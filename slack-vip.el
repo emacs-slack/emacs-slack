@@ -43,6 +43,7 @@
 (declare-function slack-user--find "slack-user")
 (declare-function slack-user--name "slack-user")
 (declare-function slack-user-names "slack-user")
+(declare-function slack-user-hidden-p "slack-user" (user))
 (declare-function slack-create-user-profile-buffer "slack-user-profile-buffer")
 (declare-function slack-buffer-display "slack-buffer")
 (defvar slack-completing-read-function)

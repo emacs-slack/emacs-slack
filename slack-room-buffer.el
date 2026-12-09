@@ -42,6 +42,9 @@
 (require 'slack-conversations)
 (require 'slack-star)
 
+(declare-function slack-open-message "slack-message-buffer" (team room ts thread-ts))
+(declare-function slack-room-display "slack-message-buffer" (room team &optional success-callback))
+
 (defvar slack-completing-read-function)
 (defvar slack-alert-icon)
 (defvar slack-message-minibuffer-local-map nil)

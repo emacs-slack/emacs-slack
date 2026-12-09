@@ -29,6 +29,7 @@
 (require 'slack-request)
 (require 'slack-conversations)
 (require 'slack-defcustoms)
+(require 'slack-im)
 
 (declare-function slack-room-display "slack-message-buffer.el")
 

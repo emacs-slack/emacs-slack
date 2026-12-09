@@ -54,6 +54,7 @@
 (require 'slack-thread-event)
 (require 'slack-defcustoms)
 (require 'dash)
+(require 'slack-all-threads-buffer)
 
 (defconst slack-api-test-url "https://slack.com/api/api.test")
 (defconst slack-rtm-connect-url "https://slack.com/api/rtm.connect")

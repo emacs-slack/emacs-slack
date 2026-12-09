@@ -25,6 +25,8 @@
 ;;; Code:
 (require 'slack-util)
 
+(declare-function slack-wysiwyg-enabled-p "slack-message-sender" ())
+
 (defconst slack-mrkdwn-regex-bold
   "\\(?:^\\|\\W\\)\\(\\(*\\)\\([^ \n\t\\]\\|[^ \n\t*]\\(?:.\\)*?[^\\ ]\\)\\(\\2\\)\\(\\W\\|$\\)\\)")
 

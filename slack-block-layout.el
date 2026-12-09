@@ -33,6 +33,8 @@
 (require 'slack-block-composition)
 (require 'slack-block-element)
 
+(declare-function slack-create-layout-block "slack-block" (payload))
+
 ;; Layout Blocks
 ;; [Reference: Message layout blocks | Slack](https://api.slack.com/reference/messaging/blocks)
 (defclass slack-layout-block ()
