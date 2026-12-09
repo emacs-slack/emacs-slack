@@ -46,6 +46,7 @@ All notable changes to this project will be documented in this file.
 
 ** Fixed
 
+- Scheduling a message failed with =void-function uuidgen= unless the =uuidgen= package, which emacs-slack does not require, was installed.  The =client_msg_id= of a scheduled message is now a UUID from ~slack-uuid~.
 - ~slack-auth-extract~ aborted a whole source when an optional helper
   program was not installed: reading the keyring with a missing
   =kwallet-cli= signaled an error that ~slack-refresh-token~ swallowed,
