@@ -46,6 +46,7 @@ All notable changes to this project will be documented in this file.
 
 ** Fixed
 
+- A =star_added= or =star_removed= event of a message failed with =wrong-number-of-arguments=: it called ~slack-create-star-item~ as before the move to saved items, with the team and the event's payload.  The event now makes the saved item from the message's channel and timestamp, as =saved.list= gives one, adds it to or removes it from the team's saved items, and shows the message in the saved-for-later buffer, or takes it away.  Events of files change no saved item, since the saved items are messages.
 - RET on an email file in the saved-for-later buffer (~slack-stars-list~) failed with =void-function slack-star-item-file=: the move to saved items removed that function but not its caller.  The file is now found in the saved message, as in a room buffer.
 - Scheduling a message failed with =void-function uuidgen= unless the =uuidgen= package, which emacs-slack does not require, was installed.  The =client_msg_id= of a scheduled message is now a UUID from ~slack-uuid~.
 - ~slack-auth-extract~ aborted a whole source when an optional helper

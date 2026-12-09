@@ -149,19 +149,25 @@ fetch anything."
 The placeholders are replaced by the real messages as the
 non-blocking fetches complete, so opening the buffer never blocks
 on the API."
+  (when items
+    (slack-buffer-update-oldest this (car items)))
+  (dolist (i items)
+    (slack-stars-buffer--load-item this i)))
+
+(defun slack-stars-buffer--load-item (this item)
+  "Insert a placeholder for the saved ITEM in THIS, then fill it.
+The message of ITEM is fetched without blocking, and replaces the
+placeholder when it comes."
   (let ((team (slack-buffer-team this))
-        (buffer (slack-buffer-buffer this)))
-    (when items
-      (slack-buffer-update-oldest this (car items)))
-    (dolist (i items)
-      (let ((ts (oref i ts))
-            (room-id (oref i item-id)))
-        (slack-stars-buffer--insert-placeholder this ts room-id)
-        (slack-message-get-or-fetch-async
-         ts room-id team nil
-         (lambda (message)
-           (when (buffer-live-p buffer)
-             (slack-stars-buffer--fill-placeholder this ts message))))))))
+        (buffer (slack-buffer-buffer this))
+        (ts (oref item ts))
+        (room-id (oref item item-id)))
+    (slack-stars-buffer--insert-placeholder this ts room-id)
+    (slack-message-get-or-fetch-async
+     ts room-id team nil
+     (lambda (message)
+       (when (buffer-live-p buffer)
+         (slack-stars-buffer--fill-placeholder this ts message))))))
 
 (defun slack-stars-buffer--insert-placeholder (this ts room-id)
   "Insert a placeholder line for the starred message TS in ROOM-ID."

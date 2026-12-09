@@ -26,21 +26,25 @@
 (require 'eieio)
 (require 'slack-event)
 (require 'slack-message-buffer)
+(require 'slack-star)
+(require 'slack-stars-buffer)
 
 (defclass slack-star-event (slack-event slack-message-event-processable) ())
 
 (cl-defmethod slack-event-update-buffer ((_this slack-star-event) message team)
   (slack-message-replace-buffer message team))
 
-(cl-defmethod slack-event-create-star-item ((this slack-star-event) team &optional file)
-  (let* ((payload (oref this payload))
-         (item (plist-get payload :item)))
-    (slack-create-star-item (plist-put item :file file) team)))
+(cl-defmethod slack-event-create-star-item ((_this slack-star-event) _team &optional _file)
+  "Return nil: the saved items are messages.
+The saved-for-later buffer shows each as the message at its ts in the
+room its item-id names."
+  nil)
 
 (cl-defmethod slack-event-update-star-item ((this slack-star-event) team &optional file)
-  (let ((star-item (slack-event-create-star-item this team file)))
-    (slack-event-save-star-item this star-item team)
-    (slack-event-update-star-buffer this star-item team)))
+  (slack-if-let* ((star-item (slack-event-create-star-item this team file)))
+      (progn
+        (slack-event-save-star-item this star-item team)
+        (slack-event-update-star-buffer this star-item team))))
 
 (defclass slack-star-added-event (slack-star-event) ())
 
@@ -53,8 +57,7 @@
 
 (cl-defmethod slack-event-update-star-buffer ((_this slack-star-added-event) item team)
   (slack-if-let* ((buffer (slack-buffer-find 'slack-stars-buffer team)))
-      (with-current-buffer (slack-buffer-buffer buffer)
-        (slack-buffer-insert buffer item))))
+      (slack-stars-buffer--load-item buffer item)))
 
 (defclass slack-star-removed-event (slack-star-event) ())
 
@@ -74,6 +77,17 @@
 (defclass slack-message-star-event (slack-star-event) ())
 (defclass slack-message-star-added-event (slack-message-star-event slack-star-added-event) ())
 (defclass slack-message-star-removed-event (slack-message-star-event slack-star-removed-event) ())
+
+(cl-defmethod slack-event-create-star-item ((this slack-message-star-event) _team &optional _file)
+  "Return the saved item of the message THIS event stars or unstars.
+It is made as `saved.list' gives one: its item-id is the message's
+channel, its ts the message's."
+  (let* ((item (plist-get (oref this payload) :item))
+         (channel (plist-get item :channel))
+         (ts (plist-get (plist-get item :message) :ts)))
+    (when (and (stringp channel) (stringp ts))
+      (make-instance 'slack-star-item
+                     :item-id channel :item-type "message" :ts ts))))
 
 (defclass slack-file-star-event (slack-star-event) ())
 (defclass slack-file-star-added-event (slack-file-star-event slack-star-added-event) ())
