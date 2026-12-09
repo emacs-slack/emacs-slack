@@ -55,12 +55,16 @@
   'slack-stars-buffer)
 
 (cl-defmethod slack-buffer-toggle-email-expand ((this slack-stars-buffer) file-id)
+  "Expand or fold the email FILE-ID of the saved message at point in THIS.
+The buffer shows the saved messages themselves, which their fetch keeps
+in their room, so the file is found in the message, as in a room buffer."
   (slack-if-let* ((team (slack-buffer-team this))
                   (ts (get-text-property (point) 'ts))
-                  (items (slack-star-items (oref team star)))
-                  (item (cl-find-if #'(lambda (e) (string= ts (slack-ts e)))
-                                    items))
-                  (file (slack-star-item-file item file-id)))
+                  (room-id (get-text-property (point) 'room-id))
+                  (room (slack-room-find room-id team))
+                  (message (slack-room-find-message room ts))
+                  (file (cl-find-if #'(lambda (e) (string= (oref e id) file-id))
+                                    (oref message files))))
       (progn
         (oset file is-expanded (not (oref file is-expanded)))
         (slack-buffer--replace this ts))))
