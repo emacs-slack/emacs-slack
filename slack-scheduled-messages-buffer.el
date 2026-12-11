@@ -54,7 +54,7 @@
            ("_x_reason" . "schedule-draft")
            ("_x_mode" . "online")
            ("_x_sonic" . "true")
-           ("client_msg_id" . ,(with-temp-buffer (uuidgen t) (buffer-string)))
+           ("client_msg_id" . ,(slack-uuid))
            ("file_ids" . "[]"))))
     (slack-request
      (slack-request-create

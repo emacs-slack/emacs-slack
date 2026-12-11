@@ -7,6 +7,7 @@
 (require 'slack-stars-buffer)
 (require 'slack-star)
 (require 'slack-message)
+(require 'slack-websocket)
 
 (defun slack-stars-test--star-item (ts room-id &optional item-type)
   "A saved item for the message with TS in ROOM-ID."
@@ -485,5 +486,84 @@ stars buffer turns it off for itself: every message there is saved."
               (lookup-key slack-stars-buffer-mode-map "g")))
   (should (eq 'slack-stars-refresh-buffer
               (lookup-key slack-stars-buffer-mode-map "G"))))
+
+(ert-deftest slack-stars-test-toggle-email-expand ()
+  "RET on an email file of a saved message expands it, then folds it.
+The file is found in the message the line shows, which the fetch keeps
+in its room, and the line is drawn again."
+  (slack-test-with-registered-team (team channel)
+    (let* ((ts (slack-test-ts 7))
+           (email (make-instance 'slack-file-email :id "F00001"
+                                 :plain_text "the whole email"
+                                 :preview_plain_text "the email"))
+           (message (slack-test-message team channel ts "an email"))
+           (buffer (generate-new-buffer " *test-stars*"))
+           (stars (slack-stars-buffer :team-id (oref team id))))
+      (oset message files (list email))
+      (slack-room-push-message channel message team)
+      (oset team star
+            (make-instance 'slack-star
+                           :items (list (slack-stars-test--star-item
+                                         ts (oref channel id)))))
+      (oset stars buf buffer)
+      (with-current-buffer buffer
+        (lui-mode)
+        (lui-set-prompt "test> ")
+        (slack-stars-test--insert-dummy-line))
+      (cl-letf (((symbol-function 'slack-message-to-string)
+                 (lambda (message _team)
+                   (format "expanded: %s\n"
+                           (oref (car (oref message files)) is-expanded)))))
+        (with-current-buffer buffer
+          (slack-buffer-insert stars message)
+          (goto-char (slack-buffer-ts-eq (point-min) (point-max) ts))
+          (slack-buffer-toggle-email-expand stars "F00001")
+          (should (oref email is-expanded))
+          (should (string-match-p "expanded: t" (buffer-string)))
+          (goto-char (slack-buffer-ts-eq (point-min) (point-max) ts))
+          (slack-buffer-toggle-email-expand stars "F00001")
+          (should (not (oref email is-expanded)))
+          (should (string-match-p "expanded: nil" (buffer-string)))))
+      (kill-buffer buffer))))
+
+(ert-deftest slack-stars-test-star-events-update-saved-items ()
+  "A star_added event adds the message's saved item and shows the message
+in the saved-for-later buffer; star_removed takes both away."
+  (slack-test-with-registered-team (team channel)
+    (let* ((ts (slack-test-ts 8))
+           (message (slack-test-message team channel ts "saved now"))
+           (buffer (generate-new-buffer " *test-stars*"))
+           (stars (slack-stars-buffer :team-id (oref team id)))
+           (payload (lambda (type)
+                      (list :type type :user "U00000" :event_ts ts
+                            :item (list :type "message"
+                                        :channel (oref channel id)
+                                        :message (list :type "message" :ts ts
+                                                       :text "saved now"))))))
+      (slack-room-push-message channel message team)
+      (oset team star (make-instance 'slack-star))
+      (oset stars buf buffer)
+      (with-current-buffer buffer
+        (lui-mode)
+        (lui-set-prompt "test> ")
+        (slack-stars-test--insert-dummy-line))
+      (cl-letf (((symbol-function 'slack-buffer-find)
+                 (lambda (class _team &rest _)
+                   (and (eq class 'slack-stars-buffer) stars)))
+                ((symbol-function 'slack-message-to-string)
+                 (lambda (message _team)
+                   (format "rendered: %s\n" (oref message text)))))
+        (slack-ws-handle-star-added (funcall payload "star_added") team)
+        (let ((items (slack-star-items (oref team star))))
+          (should (equal (list ts) (mapcar #'slack-ts items)))
+          (should (equal (oref channel id) (oref (car items) item-id))))
+        (with-current-buffer buffer
+          (should (string-match-p "rendered: saved now" (buffer-string)))
+          (should (slack-buffer-ts-eq (point-min) (point-max) ts)))
+        (slack-ws-handle-star-removed (funcall payload "star_removed") team)
+        (should (null (slack-star-items (oref team star))))
+        (with-current-buffer buffer
+          (should (not (string-match-p "saved now" (buffer-string))))))
+      (kill-buffer buffer))))
 
 ;;; slack-stars-test.el ends here

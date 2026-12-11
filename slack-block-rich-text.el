@@ -71,6 +71,8 @@
          (element (cond
                    ((string= "rich_text_section" type)
                     (slack-create-rich-text-section payload))
+                   ((string= "rich_text_header" type)
+                    (slack-create-rich-text-header payload))
                    ((string= "rich_text_preformatted" type)
                     (slack-create-rich-text-preformatted payload))
                    ((string= "rich_text_quote" type)
@@ -102,6 +104,52 @@
                  :type (plist-get payload :type)
                  :elements (mapcar #'slack-create-rich-text-element
                                    (plist-get payload :elements))))
+
+(defclass slack-rich-text-header (slack-rich-text-block-element)
+  ((level :initarg :level :type number)))
+
+(defun slack-rich-text-header-face (level)
+  "Face for a rich text header of LEVEL.
+Mirrors `slack-layout-header-block', with the height scaled by
+the header level (Slack's h1 to h6)."
+  (pcase level
+    ((or 1 2) '(:weight bold :height 1.2))
+    ((or 3 4) '(:weight bold :height 1.1))
+    (_ '(:weight bold))))
+
+(cl-defmethod slack-block-to-string ((this slack-rich-text-header) &optional option)
+  (let ((text (mapconcat #'(lambda (element) (slack-block-to-string element option))
+                         (oref this elements)
+                         "")))
+    (when (string= text "")
+      ;; clients that cannot render headers carry the text in a bold
+      ;; styled fallback section
+      (when-let* ((fallback (plist-get (oref this payload) :fallback)))
+        (setq text (slack-block-to-string
+                    (slack-create-rich-text-section fallback) option))))
+    (if (string= text "")
+        ""
+      (propertize (concat text "\n")
+                  'face (slack-rich-text-header-face (oref this level))))))
+
+(cl-defmethod slack-block-to-mrkdwn ((this slack-rich-text-header) &optional option)
+  (let ((text (mapconcat #'(lambda (element) (slack-block-to-mrkdwn element option))
+                         (oref this elements)
+                         "")))
+    (when (string= text "")
+      (when-let* ((fallback (plist-get (oref this payload) :fallback)))
+        (setq text (slack-block-to-mrkdwn
+                    (slack-create-rich-text-section fallback) option))))
+    (if (string= text "")
+        ""
+      (format "# %s\n" text))))
+
+(defun slack-create-rich-text-header (payload)
+  (make-instance 'slack-rich-text-header
+                 :type (plist-get payload :type)
+                 :elements (mapcar #'slack-create-rich-text-element
+                                   (plist-get payload :elements))
+                 :level (or (plist-get payload :level) 1)))
 
 ;; Code block does not use `style' in `slack-rich-text-element'
 (defclass slack-rich-text-preformatted (slack-rich-text-block-element) ())

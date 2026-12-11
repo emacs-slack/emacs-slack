@@ -48,6 +48,9 @@ All notable changes to this project will be documented in this file.
 
 - Native compilation no longer warns that 25 functions are not known to be defined, such as ~slack-update-modeline~, ~slack-url-copy-file~ and ~s-replace~.  Each file now requires, or declares when a require would load the files in a loop, the functions it calls from other files.  =make compile= compiled all the files in one Emacs, where a file that lacked a require compiled clean whenever a file compiled before it had loaded what it uses.  It now compiles each file in an Emacs of its own, as native compilation does, several at once.
 - =slack-block-rich-text.el= compiled with dynamic binding: its first line read =-- lexical-binding: t; --= instead of =-*- lexical-binding: t; -*-=.
+- A =star_added= or =star_removed= event of a message failed with =wrong-number-of-arguments=: it called ~slack-create-star-item~ as before the move to saved items, with the team and the event's payload.  The event now makes the saved item from the message's channel and timestamp, as =saved.list= gives one, adds it to or removes it from the team's saved items, and shows the message in the saved-for-later buffer, or takes it away.  Events of files change no saved item, since the saved items are messages.
+- RET on an email file in the saved-for-later buffer (~slack-stars-list~) failed with =void-function slack-star-item-file=: the move to saved items removed that function but not its caller.  The file is now found in the saved message, as in a room buffer.
+- Scheduling a message failed with =void-function uuidgen= unless the =uuidgen= package, which emacs-slack does not require, was installed.  The =client_msg_id= of a scheduled message is now a UUID from ~slack-uuid~.
 - ~slack-auth-extract~ aborted a whole source when an optional helper
   program was not installed: reading the keyring with a missing
   =kwallet-cli= signaled an error that ~slack-refresh-token~ swallowed,

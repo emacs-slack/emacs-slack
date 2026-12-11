@@ -706,5 +706,18 @@ and :thread-ts nil.  PERMALINK that is not a Slack link gives nil.
         (format "thread_ts=%s&" (plist-get info :thread-ts)))
       "cid=" (plist-get info :room-id)))))
 
+(defun slack-uuid ()
+  "Return a random version 4 UUID, as a string in lower case.
+Slack's clients give one to each message they send, as its
+client_msg_id."
+  (let ((bytes (cl-loop repeat 16 collect (random 256))))
+    ;; RFC 9562: version 4 in the high nibble of byte 6, variant 10 in
+    ;; the high bits of byte 8.
+    (setf (nth 6 bytes) (logior #x40 (logand (nth 6 bytes) #x0f))
+          (nth 8 bytes) (logior #x80 (logand (nth 8 bytes) #x3f)))
+    (apply #'format (concat "%02x%02x%02x%02x-%02x%02x-%02x%02x-"
+                            "%02x%02x-%02x%02x%02x%02x%02x%02x")
+           bytes)))
+
 (provide 'slack-util)
 ;;; slack-util.el ends here
