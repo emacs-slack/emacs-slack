@@ -1093,6 +1093,47 @@ trailing line
           (should (string= "ordered" (plist-get second-list :style)))
           (should (eq 1 (plist-get second-list :offset))))))))
 
+(ert-deftest slack-test-rich-text-header-block ()
+  ;; a header renders bold with a level-scaled height, on its own line
+  (let* ((payload (list :type "rich_text_header"
+                        :elements (list (list :type "text"
+                                              :text "Key progress since the last update"))
+                        :level 3))
+         (block (slack-create-rich-text-block-element payload))
+         (string (slack-block-to-string block)))
+    (should (string= "Key progress since the last update\n" string))
+    (should (equal '(:weight bold :height 1.1)
+                   (get-text-property 0 'face string)))
+    (should (string= "# Key progress since the last update\n"
+                     (slack-block-to-mrkdwn block))))
+  ;; the level scales the height
+  (let* ((payload (list :type "rich_text_header"
+                        :elements (list (list :type "text" :text "Big Header"))
+                        :level 1))
+         (string (slack-block-to-string
+                  (slack-create-rich-text-block-element payload))))
+    (should (equal '(:weight bold :height 1.2)
+                   (get-text-property 0 'face string))))
+  ;; when the header carries no elements, the bold styled fallback
+  ;; section carries the text
+  (let* ((payload (list :type "rich_text_header"
+                        :elements nil
+                        :level 3
+                        :fallback (list :type "rich_text_section"
+                                        :elements (list (list :type "text"
+                                                              :text "Header from fallback"
+                                                              :style (list :bold t))))))
+         (block (slack-create-rich-text-block-element payload))
+         (string (slack-block-to-string block)))
+    (should (string= "Header from fallback\n" string))
+    (should (equal '(:weight bold :height 1.1)
+                   (get-text-property 0 'face string))))
+  ;; an empty header renders as an empty string
+  (let ((block (slack-create-rich-text-block-element
+                (list :type "rich_text_header" :elements nil :level 3))))
+    (should (string= "" (slack-block-to-string block)))
+    (should (string= "" (slack-block-to-mrkdwn block)))))
+
 (ert-deftest slack-test-block-to-mrkdwn ()
   (let* ((payload (list :type "rich_text_preformatted"
                         :elements (list (list :type "text" :text "code\nblock"))))
