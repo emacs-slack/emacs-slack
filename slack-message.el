@@ -35,6 +35,9 @@
 (require 'slack-defcustoms)
 (require 'slack-vip)
 
+(declare-function slack-conversations-replies "slack-conversations")
+(declare-function slack-conversations-history "slack-conversations")
+
 (defvar slack-current-buffer)
 
 (defcustom slack-message-custom-delete-notifier nil

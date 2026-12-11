@@ -3,10 +3,11 @@
 # Variables:
 #   EMACS       path to emacs (default: auto-detected)
 #   ELPA_DIR   package cache for dependencies (default: ~/.cache/emacs-slack/elpa)
+#   JOBS        files compiled at once (default: the number of processors)
 #
 # Recipes:
 #   make install     — fetch missing dependencies into ELPA_DIR
-#   make compile     — byte-compile all .el files
+#   make compile     — byte-compile each .el file in its own Emacs
 #   make reload      — reload the package into a running Emacs (via emacsclient)
 #   make test        — run the ERT suite (source-preferred)
 #   make check       — install deps, compile, then test (what the hook runs)
@@ -47,8 +48,14 @@ install:
 	        (package-install pkg))))"
 	@echo "Dependencies installed."
 
+# Each file compiles in a batch Emacs of its own, as native compilation
+# compiles it.  In one Emacs compiling them all, a file that lacks a
+# require or a declare-function compiles clean when a file compiled
+# before it loaded what it uses.  JOBS of them run at once.
+JOBS ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+
 compile:
-	@$(EMACS_BATCH) -f batch-byte-compile $(EL_FILES)
+	@printf '%s\n' $(EL_FILES) | xargs -P $(JOBS) -n 1 $(EMACS_BATCH) -f batch-byte-compile
 
 reload:
 	@emacsclient -e "(progn \

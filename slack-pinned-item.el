@@ -26,6 +26,7 @@
 
 (require 'eieio)
 (require 'slack-file)
+(require 'slack-create-message)
 
 (defconst slack-room-pins-list-url "https://slack.com/api/pins.list")
 

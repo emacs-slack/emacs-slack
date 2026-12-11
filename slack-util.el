@@ -31,6 +31,7 @@
 (require 'diary-lib)
 (require 'websocket)
 (require 'dash)
+(require 's)
 
 (defvar slack-completing-read-function #'completing-read
   "Function used to read a value from the minibuffer.

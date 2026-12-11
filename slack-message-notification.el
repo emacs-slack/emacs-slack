@@ -32,6 +32,7 @@
 (require 'alert)
 (require 'slack-group)
 (require 'slack-channel)
+(require 'ts)
 
 (defvar alert-default-style)
 

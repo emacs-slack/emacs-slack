@@ -32,6 +32,9 @@
 (require 'slack-message-faces)
 (require 'slack-team)
 
+(declare-function slack--file-upload-v2 "slack-buffer" (file filename team channel-id &optional initial-comment thread-ts))
+(declare-function slack-file-display "slack-file-info-buffer" ())
+
 (defcustom slack-file-dir (let ((dir (format "%s/var/slack-files/" user-emacs-directory)))
                             (unless (file-exists-p dir)
                               (make-directory dir t))

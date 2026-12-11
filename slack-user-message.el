@@ -28,7 +28,7 @@
 (require 'slack-util)
 (require 'slack-message)
 
-(declare-function 'slack-star-api-request "slack-star.el")
+(declare-function slack-star-api-request-message "slack-star" (url params team message starred-p))
 
 (defclass slack-user-message (slack-message)
   ((user :initarg :user :type string)
