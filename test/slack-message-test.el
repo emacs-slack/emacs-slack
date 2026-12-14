@@ -39,7 +39,7 @@
           (while (string-match "same" rendered start)
             (setq count (1+ count)
                   start (match-end 0)))
-           (should (= 1 count)))))))
+          (should (= 1 count)))))))
 
 (ert-deftest slack-message-test-duplicate-attachment-text-ignores-whitespace ()
   "Matching attachment text is not rendered again when whitespace differs."

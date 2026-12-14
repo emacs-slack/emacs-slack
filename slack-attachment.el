@@ -472,7 +472,7 @@
                                       blocks-text
                                       "\n")
                                      "\n")))
-            (body (and text
+           (body (and text
                        (unless (and blocks-text
                                     (string= (string-trim
                                               (slack-unescape
