@@ -380,26 +380,27 @@ When nil, save directly to `slack-file-dir' using the file's original name."
           :params (list (cons "file" file-id)
                         (cons "page" (number-to-string page)))
           :success
-          (lambda (&key data &allow-other-keys)
-            (slack-request-handle-error
-             (data "slack-file-info"
-                   (lambda (&rest _ignore) (finish)))
-             (let* ((file (slack-file-create (plist-get data :file)))
-                    (comments (mapcar #'slack-file-comment-create
-                                      (plist-get data :comments)))
-                    (content (make-instance 'slack-file-content
-                                            :content
-                                            (plist-get data :content)
-                                            :content_highlight_html
-                                            (plist-get data :content_highlight_html)
-                                            :content_highlight_css
-                                            (plist-get data :content_highlight_css)
-                                            :is_truncated
-                                            (eq t (plist-get data :is_truncated)))))
-               (oset file comments comments)
-               (oset file content content)
-               (slack-file-pushnew file team)
-               (finish file))))
+           (cl-function
+            (lambda (&key data &allow-other-keys)
+              (slack-request-handle-error
+               (data "slack-file-info"
+                     (lambda (&rest _ignore) (finish)))
+               (let* ((file (slack-file-create (plist-get data :file)))
+                      (comments (mapcar #'slack-file-comment-create
+                                        (plist-get data :comments)))
+                      (content (make-instance 'slack-file-content
+                                              :content
+                                              (plist-get data :content)
+                                              :content_highlight_html
+                                              (plist-get data :content_highlight_html)
+                                              :content_highlight_css
+                                              (plist-get data :content_highlight_css)
+                                              :is_truncated
+                                              (eq t (plist-get data :is_truncated)))))
+                 (oset file comments comments)
+                 (oset file content content)
+                 (slack-file-pushnew file team)
+                 (finish file)))))
           :error (lambda (&rest _ignore) (finish))))))))
 
 (cl-defmethod slack-file-gdoc-p ((this slack-file))

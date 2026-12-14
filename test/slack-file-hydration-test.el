@@ -63,8 +63,9 @@
   (let* ((old (slack-file-create '(:id "F1")))
          (full (slack-file-create
                 '(:id "F1" :permalink "https://example.test/file/F1")))
-         (team (make-instance 'slack-team :id "T1" :file-ids '("F1"))))
+         (team (make-instance 'slack-team :id "T1")))
     (puthash "F1" old (oref team files))
+    (oset team file-ids '("F1"))
     (slack-file-pushnew full team)
     (should (eq full (slack-file-find "F1" team)))
     (should (equal '("F1") (oref team file-ids)))))
