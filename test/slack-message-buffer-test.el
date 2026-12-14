@@ -8,6 +8,7 @@
 (require 'eieio)
 (require 'slack-message-buffer)
 (require 'slack-block)
+(require 'slack-reply-event)
 
 (ert-deftest slack-message-buffer-test-redraw-keeps-point ()
   "Redrawing the buffer keeps point on the message it was on.
@@ -83,4 +84,27 @@ yanked the cursor to the beginning of the buffer mid-scroll."
         (slack-buffer-buffer buffer)
         (slack-buffer-buffer buffer))
       (should (= 0 requested)))))
+
+(ert-deftest slack-message-buffer-test-reply-event-debounces-mark ()
+  "A reply event schedules a mark instead of posting one immediately."
+  (slack-test-with-registered-team (team channel)
+    (let* ((message (slack-test-message team channel (slack-test-ts 1)
+                                        "reply"))
+           (event (slack-create-reply-event nil))
+           (scheduled nil)
+           (requested nil))
+      (cl-letf (((symbol-function 'slack-message-update-buffer) #'ignore)
+                ((symbol-function 'slack-buffer-find)
+                 (lambda (&rest _args) 'buffer))
+                ((symbol-function 'slack-buffer-last-read)
+                 (lambda (_buffer) "0"))
+                ((symbol-function 'slack-buffer-update-mark)
+                 (lambda (_buffer &rest args)
+                   (setq scheduled (plist-get args :ts))))
+                ((symbol-function 'slack-buffer-update-mark-request)
+                 (lambda (&rest _args) (setq requested t))))
+        (slack-event-update-buffer event message team))
+      (should (equal (slack-test-ts 1) scheduled))
+      (should-not requested))))
+
 ;;; slack-message-buffer-test.el ends here

@@ -50,7 +50,7 @@
                   (last-read (slack-buffer-last-read buffer)))
       (progn
         (when (string< last-read ts)
-          (slack-buffer-update-mark-request buffer ts))
+          (slack-buffer-update-mark buffer :ts ts))
         (when (string= last-read ts)
           (slack-buffer-update-marker-overlay buffer)))))
 
