@@ -187,11 +187,13 @@ and forces recomputation of load-more placeholders next time.
 (cl-defmethod slack-buffer-last-read ((this slack-message-buffer))
   (oref (slack-buffer-room this) last-read))
 
-(cl-defmethod slack-buffer-update-mark ((this slack-message-buffer) &key (force nil))
+(cl-defmethod slack-buffer-update-mark ((this slack-message-buffer)
+                                        &key (force nil) ts)
   (let* ((team (slack-buffer-team this))
          (room (slack-buffer-room this))
          (update-mark-timer (oref this update-mark-timer))
-         (ts (slack-get-ts))
+         (ts (or ts (with-current-buffer (slack-buffer-buffer this)
+                      (slack-get-ts))))
          (timer-timeout-sec (or (and force 0) 3))
          (prev-mark (or (car update-mark-timer)
                         (slack-buffer-last-read this)))
@@ -380,7 +382,9 @@ the buffer in place would be more work than starting over."
         (buffer (slack-buffer-buffer this)))
     (when (and (slack-team-mark-as-read-immediatelyp team)
                (slack-buffer-in-current-frame buffer))
-      (slack-buffer-update-mark-request this (slack-ts message)))
+      ;; New messages can arrive in bursts.  Use the existing mark timer so
+      ;; immediate-read mode does not issue one API request per message.
+      (slack-buffer-update-mark this :ts (slack-ts message)))
 
     (if replace (slack-buffer-replace this message)
       (with-current-buffer buffer
