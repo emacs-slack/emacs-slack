@@ -71,4 +71,16 @@ yanked the cursor to the beginning of the buffer mid-scroll."
         (slack-buffer-update buffer message)
         (should (equal (slack-test-ts 1) scheduled))
         (should-not requested)))))
+
+(ert-deftest slack-message-buffer-test-buffer-access-does-not-mark ()
+  "Accessing an existing buffer does not post a read marker."
+  (slack-test-with-registered-team (team channel)
+    (oset team mark-as-read-immediately t)
+    (let ((buffer (slack-create-message-buffer channel "" team))
+          (requested 0))
+      (cl-letf (((symbol-function 'slack-buffer-update-mark-request)
+                 (lambda (&rest _args) (cl-incf requested))))
+        (slack-buffer-buffer buffer)
+        (slack-buffer-buffer buffer))
+      (should (= 0 requested)))))
 ;;; slack-message-buffer-test.el ends here
