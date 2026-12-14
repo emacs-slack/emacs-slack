@@ -283,6 +283,26 @@ M130 domain-hash prefix stripped.  Encrypted with openssl itself."
   (should (null (slack-auth-extract--printable-p "")))
   (should (null (slack-auth-extract--printable-p (unibyte-string 200 201)))))
 
+(ert-deftest slack-test-auth-extract-d-without-prefix ()
+  "Only non-empty printable ASCII counts as a decrypted value."
+  (cl-letf (((symbol-function 'slack-auth-extract--app-dir)
+             (lambda (kind)
+               ""))
+            ((symbol-function 'slack-auth-extract--store-password)
+             (lambda (kind)
+               ""))
+            ((symbol-function 'slack-auth-extract--read-cookies)
+             (lambda (dir password)
+               '(("d" . "xoxd-") ("d-s". "123"))))
+            ((symbol-function 'slack-auth-extract--read-cookies)
+             (lambda (dir password)
+               '(("d" . "xoxd-") ("d-s". "123"))))
+            ((symbol-function 'slack-auth-extract--scan-tokens)
+             (lambda (dir) (list 1)))
+            ((symbol-function 'slack-auth-extract--validate)
+             (lambda (token header) (list "T"))))
+    (should (string= (plist-get (slack-auth-extract--from-store 'desktop) :cookie) "xoxd-; d-s=123"))))
+
 ;;; Live extraction (opt-in only)
 ;; Set SLACK_LIVE_TEST=1 to run against the local Slack desktop app and
 ;; Chrome stores on this machine.  The assertions deliberately only

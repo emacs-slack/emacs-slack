@@ -504,14 +504,19 @@ companions."
 
 (defun slack-auth-extract--from-store (kind)
   "Extract and validate credentials from the client store for KIND.
-Returns a plist (:source :token :enterprise-token :cookie) or nil."
+Returns a plist (:source :token :enterprise-token :cookie) or nil.
+Note: the :cookie starts with the d cookie withot prefix to fit the requirement of the team.
+(it is a bit of a hack because d-s, lc, dbd and so on where added later when Slack restricted authentication cookies.)"
   (-when-let* ((dir (slack-auth-extract--app-dir kind))
                (password (slack-auth-extract--store-password kind))
                (cookies (slack-auth-extract--read-cookies dir password))
                (d (cdr (assoc "d" cookies))))
     (let* ((cookies (slack-auth-extract--sort-cookies cookies))
            (header (string-join
-                    (--map (format "%s=%s" (car it) (cdr it)) cookies)
+                    (--map (if (string= "d" (car it))
+                               d
+                             (format "%s=%s" (car it) (cdr it)))
+                           cookies)
                     "; "))
            (tokens (slack-auth-extract--scan-tokens
                     (expand-file-name "Local Storage/leveldb" dir)))
