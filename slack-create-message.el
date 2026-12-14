@@ -50,8 +50,15 @@
       (slack-channel t)
       (t nil))))
 
-(cl-defmethod slack-message-set-file ((m slack-message) payload)
-  (let ((files (mapcar #'(lambda (file) (slack-file-create file))
+(cl-defmethod slack-message-set-file ((m slack-message) payload &optional team)
+  (let ((files (mapcar #'(lambda (payload-file)
+                           (let* ((file (slack-file-create payload-file))
+                                  (cached (and team
+                                               (slack-file-find (oref file id) team))))
+                             (if (and cached
+                                      (slack-file-metadata-complete-p cached))
+                                 cached
+                               file)))
                        (plist-get payload :files))))
     (oset m files files)
     m))
@@ -124,7 +131,7 @@
           (slack-message-set-attachments message payload)
           (oset message reactions
                 (mapcar #'slack-reaction-create (plist-get payload :reactions)))
-          (slack-message-set-file message payload)
+          (slack-message-set-file message payload team)
           (slack-message-set-blocks message payload)
           message)))))
 

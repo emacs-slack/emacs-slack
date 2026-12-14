@@ -28,6 +28,7 @@
 (require 'slack-util)
 (require 'slack-event)
 (require 'slack-create-message)
+(require 'slack-file)
 (require 'slack-message-buffer)
 (require 'slack-conversations)
 (require 'slack-counts)
@@ -67,14 +68,39 @@
 (cl-defgeneric slack-message-event-update-modeline (event message team))
 (cl-defgeneric slack-message-event-retrieve-users (event message team callback))
 
+(defun slack-message-event-hydrate-files (message team)
+  "Fetch complete metadata for lightweight files attached to MESSAGE."
+  (dolist (file (oref message files))
+    (unless (slack-file-metadata-complete-p file)
+      (let ((file-id (oref file id)))
+        (when file-id
+          (slack-file-request-info
+           file-id 1 team
+           (lambda (full-file _team)
+             (oset message files
+                   (mapcar (lambda (candidate)
+                             (if (string= file-id (oref candidate id))
+                                 full-file
+                               candidate))
+                           (oref message files)))
+             (slack-if-let* ((room (slack-room-find message team))
+                             (current (slack-room-find-message room
+                                                               (slack-ts message))))
+                 (when (eq current message)
+                   (slack-message-replace-buffer message team))))))))))
+
 (cl-defmethod slack-event-find-message ((this slack-message-event) team)
-  (slack-message-create (oref this payload) team))
+  (let ((message (slack-message-create (oref this payload) team)))
+    (slack-message-event-hydrate-files message team)
+    message))
 
 (cl-defmethod slack-event-find-message ((this slack-message-changed-event) team)
   (with-slots (payload) this
-    (slack-message-create (plist-get payload :message)
-                          team
-                          (plist-get payload :channel))))
+    (let ((message (slack-message-create (plist-get payload :message)
+                                         team
+                                         (plist-get payload :channel))))
+      (slack-message-event-hydrate-files message team)
+      message)))
 
 (cl-defmethod slack-event-find-message ((this slack-message-deleted-event) team)
   (let* ((payload (oref this payload))
