@@ -23,6 +23,20 @@
     (should (equal "Roll With It"
                    (slack-room-name room nil)))))
 
+(ert-deftest slack-channel-test-unnamed-mpim-uses-nice-name-when-slack-sends-default ()
+  "Use our title for a Slack named multi-person direct message."
+  (cl-letf (((symbol-function 'slack-room-members)
+             (lambda (_room) '(1 2 3)))
+            ((symbol-function 'slack-user-name)
+             (lambda (id _team) (alist-get id '((1 . "Alice") (2 . "Bob") (3 . "Carol"))))))
+    (let ((room (make-instance 'slack-channel
+                               :id "C-MPIM"
+                               :name "mpdm-alice--bob--carol-1"
+                               :is_mpim t)))
+      (should (string= (slack-room-name room nil)
+                       "MPIM: Alice, Bob, Carol"
+                       )))))
+
 (ert-deftest slack-channel-test-archived-update-merges-into-team ()
   "Fetching archived channels asks for them explicitly and keeps the
 rooms the team already had."

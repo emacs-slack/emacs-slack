@@ -284,7 +284,7 @@ M130 domain-hash prefix stripped.  Encrypted with openssl itself."
   (should (null (slack-auth-extract--printable-p (unibyte-string 200 201)))))
 
 (ert-deftest slack-test-auth-extract-d-without-prefix ()
-  "Only non-empty printable ASCII counts as a decrypted value."
+  "Skip the d= when extracting cookies."
   (cl-letf (((symbol-function 'slack-auth-extract--app-dir)
              (lambda (kind)
                ""))

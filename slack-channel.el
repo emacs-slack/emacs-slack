@@ -26,6 +26,7 @@
 
 (require 'eieio)
 (require 'seq)
+(require 'dash)
 (require 'slack-room)
 (require 'slack-group)
 (require 'slack-util)
@@ -43,14 +44,19 @@
   ((is-member :initarg :is_member :initform nil :type boolean)))
 
 (cl-defmethod slack-room-name ((room slack-channel) team)
-  (if (slack-mpim-p room)
-      (or (and (not (slack-string-blankp (oref room name)))
-               (oref room name))
-          (format "MPIM: %s"
-                  (string-join (mapcar (lambda (userid)
-                                         (slack-user-name userid team))
-                                       (slack-room-members room)) ", ")))
-    (oref room name)))
+  (let ((room-name (oref room name)))
+    (if (slack-mpim-p room)
+        (or (and (not (slack-string-blankp room-name))
+                 (not (string-prefix-p "mpdm-" room-name))
+                 room-name)
+            (format "MPIM: %s"
+                    (string-join
+                     (--map
+                      (slack-user-name it team)
+                      (slack-room-members room))
+                     ", ")))
+      room-name)
+    ))
 
 (defun slack-channel-names (team &optional filter)
   (slack-room-names (slack-team-channels team) team filter))
