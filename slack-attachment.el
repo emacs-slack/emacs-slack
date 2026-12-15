@@ -473,11 +473,13 @@
                                       "\n")
                                      "\n")))
            (body (and text
-                      (unless (and blocks-text
-                                   (string= (slack-unescape
-                                             (substring-no-properties blocks-text)
-                                             team)
-                                            (slack-unescape text team)))
+                       (unless (and blocks-text
+                                    (string= (string-trim
+                                              (slack-unescape
+                                               (substring-no-properties blocks-text)
+                                               team))
+                                             (string-trim
+                                              (slack-unescape text team))))
                         (mapconcat #'(lambda (e) (concat pad e))
                                    (split-string text "\n")
                                    "\n"))))
