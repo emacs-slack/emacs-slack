@@ -293,8 +293,21 @@ When nil, save directly to `slack-file-dir' using the file's original name."
   (let ((files (oref team files)))
     (gethash id files)))
 
+(defvar slack-file-info-in-flight (make-hash-table :test #'equal)
+  "Pending `files.info' callbacks keyed by team, file ID, and page.")
+
+(defun slack-file-metadata-complete-p (file)
+  "Return non-nil when FILE has the metadata needed for rendering."
+  (and (slot-boundp file 'permalink)
+       (not (slack-string-blankp (oref file permalink)))))
+
 (cl-defmethod slack-file-pushnew ((f slack-file) team)
-  (slack-team-set-files team (list f)))
+  (let ((old (slack-file-find (oref f id) team)))
+    (if (and old
+             (not (slack-file-metadata-complete-p old))
+             (slack-file-metadata-complete-p f))
+        (puthash (oref f id) f (oref team files))
+      (slack-team-set-files team (list f)))))
 
 (defun slack-file-create-email-from (payload &optional type)
   (and payload
@@ -347,35 +360,48 @@ When nil, save directly to `slack-file-dir' using the file's original name."
          (slack-collect-slots 'slack-file-comment payload)))
 
 (defun slack-file-request-info (file-id page team &optional after-success)
-  (cl-labels
-      ((on-file-info
-         (&key data &allow-other-keys)
-         (slack-request-handle-error
-          (data "slack-file-info")
-          (let* ((file (slack-file-create (plist-get data :file)))
-                 (comments (mapcar #'slack-file-comment-create
-                                   (plist-get data :comments)))
-                 (content (make-instance 'slack-file-content
-                                         :content
-                                         (plist-get data :content)
-                                         :content_highlight_html
-                                         (plist-get data :content_highlight_html)
-                                         :content_highlight_css
-                                         (plist-get data :content_highlight_css)
-                                         :is_truncated
-                                         (eq t (plist-get data :is_truncated)))))
-            (oset file comments comments)
-            (oset file content content)
-            (slack-file-pushnew file team)
-            (if after-success
-		(funcall after-success file team))))))
-    (slack-request
-     (slack-request-create
-      slack-file-info-url
-      team
-      :params (list (cons "file" file-id)
-                    (cons "page" (number-to-string page)))
-      :success #'on-file-info))))
+  (let* ((key (list team file-id page))
+         (pending (gethash key slack-file-info-in-flight :missing)))
+    (if (not (eq pending :missing))
+        (when (functionp after-success)
+          (puthash key (cons after-success pending) slack-file-info-in-flight))
+      (puthash key (if (functionp after-success) (list after-success) nil)
+               slack-file-info-in-flight)
+      (cl-labels
+          ((finish (&optional file)
+             (let ((callbacks (gethash key slack-file-info-in-flight)))
+               (remhash key slack-file-info-in-flight)
+               (dolist (callback callbacks)
+                 (funcall callback file team)))))
+        (slack-request
+         (slack-request-create
+          slack-file-info-url
+          team
+          :params (list (cons "file" file-id)
+                        (cons "page" (number-to-string page)))
+          :success
+           (cl-function
+            (lambda (&key data &allow-other-keys)
+              (slack-request-handle-error
+               (data "slack-file-info"
+                     (lambda (&rest _ignore) (finish)))
+               (let* ((file (slack-file-create (plist-get data :file)))
+                      (comments (mapcar #'slack-file-comment-create
+                                        (plist-get data :comments)))
+                      (content (make-instance 'slack-file-content
+                                              :content
+                                              (plist-get data :content)
+                                              :content_highlight_html
+                                              (plist-get data :content_highlight_html)
+                                              :content_highlight_css
+                                              (plist-get data :content_highlight_css)
+                                              :is_truncated
+                                              (eq t (plist-get data :is_truncated)))))
+                 (oset file comments comments)
+                 (oset file content content)
+                 (slack-file-pushnew file team)
+                 (finish file)))))
+          :error (lambda (&rest _ignore) (finish))))))))
 
 (cl-defmethod slack-file-gdoc-p ((this slack-file))
   (string= (oref this filetype) "gdoc"))
