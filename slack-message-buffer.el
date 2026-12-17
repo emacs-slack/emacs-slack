@@ -187,11 +187,13 @@ and forces recomputation of load-more placeholders next time.
 (cl-defmethod slack-buffer-last-read ((this slack-message-buffer))
   (oref (slack-buffer-room this) last-read))
 
-(cl-defmethod slack-buffer-update-mark ((this slack-message-buffer) &key (force nil))
+(cl-defmethod slack-buffer-update-mark ((this slack-message-buffer)
+                                        &key (force nil) ts)
   (let* ((team (slack-buffer-team this))
          (room (slack-buffer-room this))
          (update-mark-timer (oref this update-mark-timer))
-         (ts (slack-get-ts))
+         (ts (or ts (with-current-buffer (slack-buffer-buffer this)
+                      (slack-get-ts))))
          (timer-timeout-sec (or (and force 0) 3))
          (prev-mark (or (car update-mark-timer)
                         (slack-buffer-last-read this)))
@@ -238,12 +240,8 @@ and forces recomputation of load-more placeholders next time.
         (last-read (slack-buffer-last-read this)))
     (with-current-buffer buffer
       (if (slack-team-mark-as-read-immediatelyp (slack-buffer-team this))
-          (progn
-            (unless buffer-already-exists-p
-              (goto-char (marker-position lui-input-marker)))
-            (and (slack-buffer-latest-ts this)
-                 (slack-buffer-update-mark-request this
-                                                   (slack-buffer-latest-ts this))))
+          (unless buffer-already-exists-p
+            (goto-char (marker-position lui-input-marker)))
 
 
         (unless buffer-already-exists-p
@@ -254,6 +252,18 @@ and forces recomputation of load-more placeholders next time.
         (unless (string= "0" last-read)
           (slack-buffer-update-marker-overlay this))))
 
+    buffer))
+
+(cl-defmethod slack-buffer-display ((this slack-message-buffer))
+  (let ((buffer (cl-call-next-method)))
+    (when (and (slack-team-mark-as-read-immediatelyp (slack-buffer-team this))
+               (slack-buffer-in-current-frame buffer)
+               (slack-buffer-latest-ts this))
+      ;; The buffer accessor is also used while processing every live message;
+      ;; mark after display so those accesses cannot post one request each.
+      (slack-buffer-update-mark this
+                                :force t
+                                :ts (slack-buffer-latest-ts this)))
     buffer))
 
 (cl-defmethod slack-buffer-visible-message-p ((this slack-message-buffer) message)
@@ -380,7 +390,9 @@ the buffer in place would be more work than starting over."
         (buffer (slack-buffer-buffer this)))
     (when (and (slack-team-mark-as-read-immediatelyp team)
                (slack-buffer-in-current-frame buffer))
-      (slack-buffer-update-mark-request this (slack-ts message)))
+      ;; New messages can arrive in bursts.  Use the existing mark timer so
+      ;; immediate-read mode does not issue one API request per message.
+      (slack-buffer-update-mark this :ts (slack-ts message)))
 
     (if replace (slack-buffer-replace this message)
       (with-current-buffer buffer
