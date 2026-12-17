@@ -41,6 +41,17 @@
                   start (match-end 0)))
           (should (= 1 count)))))))
 
+(ert-deftest slack-message-test-attachment-color-accepts-leading-hash ()
+  "Attachment colors may be supplied with or without a leading hash."
+  (slack-test-setup
+    (dolist (color '("000000" "#000000"))
+      (let* ((attachment (make-instance 'slack-attachment
+                                        :color color
+                                        :text "text"))
+             (rendered (slack-message-to-string attachment team)))
+        (should (equal (list :foreground "#000000")
+                       (get-text-property 2 'face rendered)))))))
+
 (ert-deftest slack-message-test-get-or-fetch-async-history-hit ()
   "A message visible in channel history is delivered from the history
 call, without a replies round-trip, and cached in the room."
