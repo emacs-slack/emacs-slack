@@ -454,8 +454,14 @@
   (with-slots
       (fallback text ts color from-url footer fields pretext actions files blocks) attachment
     (let* ((pad-raw (propertize "  | " 'face 'slack-attachment-pad))
-           (pad (or (and color (propertize pad-raw 'face (list :foreground (concat "#" color))))
-                    pad-raw))
+           (pad (or (and color
+                         (propertize pad-raw
+                                     'face
+                                     (list :foreground
+                                           (if (string-prefix-p "#" color)
+                                               color
+                                             (concat "#" color)))))
+                     pad-raw))
            (mrkdwn-in (oref attachment mrkdwn-in))
            (header (let ((h (slack-attachment-header attachment)))
                      (unless (slack-string-blankp h)

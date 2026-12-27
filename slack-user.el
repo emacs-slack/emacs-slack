@@ -437,7 +437,7 @@ via `users.info') are treated as active."
 (cl-defun slack-user-image (user team &optional (size 32))
   (when user
     (let ((image (slack-user-fetch-image user size team)))
-      (when image
+      (when (and image (file-exists-p image))
         (slack-image--round-profile image size)))))
 
 (defun slack-user-presence (user team)

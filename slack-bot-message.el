@@ -80,7 +80,7 @@
 (cl-defun slack-bot-image (bot team &optional (size 36))
   (when bot
     (let ((image (slack-bot-fetch-image bot size team)))
-      (when image
+      (when (and image (file-exists-p image))
         (slack-image--round-profile image size)))))
 
 (cl-defmethod slack-bot-find ((m slack-bot-message) team)

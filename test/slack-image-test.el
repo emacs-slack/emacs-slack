@@ -5,6 +5,8 @@
 (require 'slack-image)
 (require 'slack-team)
 (require 'slack-message-buffer)
+(require 'slack-user)
+(require 'slack-bot-message)
 
 (defmacro slack-image-test-setup (&rest body)
   "Run BODY with point on a fake Slack image thumbnail.
@@ -128,6 +130,30 @@ instead of an Emacs buffer."
       (should (equal (list "/tmp/avatar.png" nil nil
                            :width 36 :height 36 :ascent 80)
                      (slack-image--round-profile "/tmp/avatar.png" 36))))))
+
+(ert-deftest slack-test-profile-image-waits-for-download ()
+  "Profile images are not created before their async download finishes."
+  (let ((rounded nil))
+    (cl-letf (((symbol-function 'slack-user-fetch-image)
+               (lambda (&rest _args) "/tmp/missing-avatar.png"))
+              ((symbol-function 'file-exists-p)
+               (lambda (_file) nil))
+              ((symbol-function 'slack-image--round-profile)
+               (lambda (&rest _args) (setq rounded t))))
+      (should-not (slack-user-image 'user 'team))
+      (should-not rounded))))
+
+(ert-deftest slack-test-bot-profile-image-waits-for-download ()
+  "Bot profile images are not created before their async download finishes."
+  (let ((rounded nil))
+    (cl-letf (((symbol-function 'slack-bot-fetch-image)
+               (lambda (&rest _args) "/tmp/missing-avatar.png"))
+              ((symbol-function 'file-exists-p)
+               (lambda (_file) nil))
+              ((symbol-function 'slack-image--round-profile)
+               (lambda (&rest _args) (setq rounded t))))
+      (should-not (slack-bot-image 'bot 'team))
+      (should-not rounded))))
 
 (ert-deftest slack-test-animated-images-survive-rendering-preparation ()
   "Multi-frame images are not flattened by resizing or rounding."
