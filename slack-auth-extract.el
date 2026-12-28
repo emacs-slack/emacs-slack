@@ -524,7 +524,11 @@ Note: the :cookie starts with the d cookie withot prefix to fit the requirement 
            (org nil))
       (dolist (token tokens)
         (unless (and workspace org)
-          (-when-let (verdict (slack-auth-extract--validate token header))
+          ;; HEADER starts with the bare d value (that is the form
+          ;; `slack-team' expects), but auth.test still wants a
+          ;; well-formed Cookie header, so put the d= prefix back.
+          (-when-let (verdict (slack-auth-extract--validate
+                               token (concat "d=" header)))
             (let ((team-id (car verdict)))
               (cond
                ((string-prefix-p "T" team-id) (setq workspace token))
