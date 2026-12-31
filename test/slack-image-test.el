@@ -207,4 +207,25 @@ instead of an Emacs buffer."
             (should animated)))
       (kill-buffer buffer))))
 
+(ert-deftest slack-image-test-credentials-only-for-slack ()
+  "Downloads send the token and the cookie to Slack's hosts over https only."
+  (pcase-dolist (`(,url . ,sent)
+                 '(("https://files.slack.com/files-pri/T99999-F1/a.png" . t)
+                   ("https://FILES.SLACK.COM/files-pri/T99999-F1/a.png" . t)
+                   ("https://avatars.slack-edge.com/a.png" . t)
+                   ("http://files.slack.com/files-pri/T99999-F1/a.png" . nil)
+                   ("https://slack.example.com/a.png" . nil)
+                   ("https://notslack.com/a.png" . nil)
+                   ("https://slack.com.example.org/a.png" . nil)
+                   ("https://example.org/slack.com/a.png" . nil)))
+    (let (arguments)
+      (cl-letf (((symbol-function 'executable-find) #'identity)
+                ((symbol-function 'start-process)
+                 (lambda (&rest args) (setq arguments (string-join args " ")) nil))
+                ((symbol-function 'set-process-sentinel) #'ignore))
+        (slack-url-copy-file url "/nowhere" nil :token "xoxc-test" :cookie "secret"))
+      (ert-info (url)
+        (should (eq sent (and (string-match-p "xoxc-test" arguments) t)))
+        (should (eq sent (and (string-match-p "d=secret" arguments) t)))))))
+
 ;;; slack-image-test.el ends here
